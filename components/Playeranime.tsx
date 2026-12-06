@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { X, ArrowLeft, Loader, Sparkles, Film } from "lucide-react";
+import { X, ArrowLeft, Loader, Sparkles, Film, CheckCircle2, Circle, ChevronDown, Server } from "lucide-react";
 import { useRouter } from "next/navigation";
 import VidstackPlayer, { VidstackTrack } from "./VidstackPlayer";
 import { installAdblockProtection } from "../utils/adblockFramework";
@@ -187,9 +187,20 @@ export default function Playeranime({
   const [streamDuration, setStreamDuration] = useState<number | null>(null);
   const [isMismatchDismissed, setIsMismatchDismissed] = useState<boolean>(false);
 
-  // Source selector
-  type AnimeSource = "anivexa" | "hianime" | "aniwatch";
-  const [activeSource, setActiveSource] = useState<AnimeSource>("anivexa");
+  // Source selector (Animetsu servers)
+  type AnimeSource = "bee" | "kite" | "ree" | "wave" | "cloud";
+  const ANIMETSU_SERVERS: { id: AnimeSource; name: string; tip: string }[] = [
+    { id: "bee", name: "bee", tip: "Soft Sub, Multi Quality (Zoko)" },
+    { id: "kite", name: "kite", tip: "Soft Sub, Fast, Multi Quality" },
+    { id: "ree", name: "ree", tip: "Soft Sub, Fast, Multi Quality" },
+    { id: "wave", name: "wave", tip: "Soft & Hard, Multi Audio" },
+    { id: "cloud", name: "cloud", tip: "Embed Player, Soft Sub, DL" },
+  ];
+  const isValidAnimetsuSource = (val: string | null | undefined): val is AnimeSource =>
+    val === "bee" || val === "kite" || val === "ree" || val === "wave" || val === "cloud";
+
+  const [activeSource, setActiveSource] = useState<AnimeSource>("bee");
+  const [isServerMenuOpen, setIsServerMenuOpen] = useState<boolean>(false);
   const [activeHianimeServer, setActiveHianimeServer] = useState<string>("hd-1");
 
   useEffect(() => {
@@ -200,12 +211,12 @@ export default function Playeranime({
       const paramSeason = urlParams.get("season") || urlParams.get("s");
       const paramSource = urlParams.get("source");
 
-      if (paramSource && (paramSource === "anivexa" || paramSource === "hianime" || paramSource === "aniwatch")) {
-        setActiveSource(paramSource as AnimeSource);
+      if (isValidAnimetsuSource(paramSource)) {
+        setActiveSource(paramSource);
       } else if (tmdbId) {
         const savedSource = localStorage.getItem(`streamnet_anime_source_${tmdbId}`);
-        if (savedSource && (savedSource === "anivexa" || savedSource === "hianime" || savedSource === "aniwatch")) {
-          setActiveSource(savedSource as AnimeSource);
+        if (isValidAnimetsuSource(savedSource)) {
+          setActiveSource(savedSource);
         }
       }
 
@@ -233,8 +244,8 @@ export default function Playeranime({
             setAudioType(match.audioType);
           }
           const matchedSource = match.animeSource || match.server;
-          if (!paramSource && matchedSource && (matchedSource === "anivexa" || matchedSource === "hianime" || matchedSource === "aniwatch")) {
-            setActiveSource(matchedSource as AnimeSource);
+          if (!paramSource && isValidAnimetsuSource(matchedSource)) {
+            setActiveSource(matchedSource);
           }
         }
       }
@@ -362,8 +373,10 @@ export default function Playeranime({
     currentProvider: string | null,
   ) => {
     const priorityProviders = [
-      "anikoto",
       "reanime",
+      "aniwaves",
+      "anipm",
+      "anikoto",
       "2dhive",
       "kaa",
       "mkissa",
@@ -457,8 +470,10 @@ export default function Playeranime({
         if (epRes.ok) {
           const epData = await epRes.json();
           const priorityProviders = [
-            "anikoto",
             "reanime",
+            "aniwaves",
+            "anipm",
+            "anikoto",
             "mkissa",
             "animegg",
             "2dhive",
@@ -567,14 +582,12 @@ export default function Playeranime({
         }
 
         // 2. Select priority providers based on active Server tab:
-        // Server 1 (anivexa) -> anikoto first
-        // Server 2 (hianime) -> reanime first
-        // Server 3 (aniwatch) -> animegg / 2dhive / mkissa first
-        let priorityProviders = ["anikoto", "reanime", "animegg", "2dhive", "mkissa", "kaa"];
-        if (activeSource === "hianime") {
-          priorityProviders = ["reanime", "anikoto", "animegg", "2dhive", "mkissa", "kaa"];
-        } else if (activeSource === "aniwatch") {
-          priorityProviders = ["animegg", "2dhive", "reanime", "anikoto", "mkissa", "kaa"];
+        // Animetsu server priority mapping
+        let priorityProviders = ["reanime", "aniwaves", "anipm", "anikoto", "animegg", "2dhive", "mkissa", "kaa"];
+        if (activeSource === "wave") {
+          priorityProviders = ["aniwaves", "reanime", "anipm", "anikoto", "animegg", "2dhive", "mkissa", "kaa"];
+        } else if (activeSource === "kite") {
+          priorityProviders = ["anipm", "reanime", "aniwaves", "anikoto", "animegg", "2dhive", "mkissa", "kaa"];
         }
 
         if (selectedProvider && priorityProviders.includes(selectedProvider)) {
@@ -629,9 +642,33 @@ export default function Playeranime({
           }
         }
 
-        // 4. Fetch stream data for the matched episode
+        // 4. Fetch stream data from selected Animetsu server first
         let streamData: any = null;
-        if (matchedEp?.id) {
+        const targetAnilistId = seasonEntry?.anilistId || anilistId;
+        const targetEpForAnimetsu = matchedEp?.number || currentEpisode;
+        if (targetAnilistId) {
+          try {
+            const animetsuRes = await fetch(
+              `/api/anime-api/animetsu?server=${encodeURIComponent(activeSource)}&anilistId=${encodeURIComponent(String(targetAnilistId))}&ep=${encodeURIComponent(String(targetEpForAnimetsu))}&audio=${encodeURIComponent(audioType)}`,
+              { signal: abortController.signal }
+            );
+            if (animetsuRes.ok) {
+              const parsed = await animetsuRes.json();
+              if (
+                parsed?.stream_url ||
+                parsed?.stream ||
+                parsed?.sources?.length ||
+                parsed?.streams?.length ||
+                parsed?.embeds?.length
+              ) {
+                streamData = parsed;
+              }
+            }
+          } catch {}
+        }
+
+        // Fallback to Anivexa stream-info if selected Animetsu server had no stream
+        if (!streamData && matchedEp?.id) {
           try {
             const res = await fetch(
               `/api/anime-api/stream-info/${encodeURIComponent(matchedEp.id)}`,
@@ -938,8 +975,7 @@ export default function Playeranime({
         } else {
           if (requestId !== fetchRequestIdRef.current) return;
           if (!streamUrlRef.current) {
-            const serverName = activeSource === "anivexa" ? "Server 1" : activeSource === "hianime" ? "Server 2" : "Server 3";
-            setError(`No stream found on ${serverName} for Episode ${currentEpisode}. Try switching to another server or SUB audio.`);
+            setError(`No stream found on "${activeSource}" for Episode ${currentEpisode}. Try switching to another server (bee, kite, ree, wave, cloud) or SUB audio.`);
           }
         }
       } catch (err: any) {
@@ -1206,46 +1242,63 @@ export default function Playeranime({
               </div>
             </div>
 
-            {/* Row 2: Stream Source Tabs (Server 1/2/3), Audio Toggle (SUB/DUB) & Warnings */}
-            <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
-              {/* Anime Source Switcher Tabs (Server 1 / 2 / 3) */}
-              <div className="flex items-center bg-white/[0.06] p-1 rounded-full border border-white/10 gap-1">
+            {/* Row 2: Animetsu-Style Server Selector, Audio Toggle (SUB/DUB) & Warnings */}
+            <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap relative">
+              {/* Animetsu Server Switcher Dropdown */}
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={() => handleSelectAnimeSource("anivexa")}
-                  className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    activeSource === "anivexa"
-                      ? "bg-white text-neutral-950 shadow-md shadow-white/20"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                  title="Server 1"
+                  onClick={() => setIsServerMenuOpen((prev) => !prev)}
+                  className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#16161a] hover:bg-[#1f1f25] border border-white/10 text-left transition-all cursor-pointer shadow-lg"
                 >
-                  <span>Server 1</span>
+                  <Server className="w-4 h-4 text-neutral-300 shrink-0" />
+                  <div className="flex flex-col leading-tight">
+                    <span className="text-xs font-bold text-white lowercase">
+                      {activeSource}
+                    </span>
+                    <span className="text-[10px] text-neutral-400 hidden sm:inline">
+                      {ANIMETSU_SERVERS.find((s) => s.id === activeSource)?.tip}
+                    </span>
+                  </div>
+                  <ChevronDown className={`w-3.5 h-3.5 text-neutral-400 transition-transform ${isServerMenuOpen ? "rotate-180" : ""}`} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectAnimeSource("hianime")}
-                  className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    activeSource === "hianime"
-                      ? "bg-white text-neutral-950 shadow-md shadow-white/20"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                  title="Server 2"
-                >
-                  <span>Server 2</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectAnimeSource("aniwatch")}
-                  className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    activeSource === "aniwatch"
-                      ? "bg-white text-neutral-950 shadow-md shadow-white/20"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                  title="Server 3"
-                >
-                  <span>Server 3</span>
-                </button>
+
+                {isServerMenuOpen && (
+                  <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 rounded-2xl bg-[#111114]/98 backdrop-blur-xl border border-white/10 p-2 shadow-2xl z-50 flex flex-col gap-1">
+                    {ANIMETSU_SERVERS.map((srv) => {
+                      const isSelected = activeSource === srv.id;
+                      return (
+                        <button
+                          key={srv.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectAnimeSource(srv.id);
+                            setIsServerMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-white/[0.1] text-white"
+                              : "hover:bg-white/[0.05] text-neutral-300"
+                          }`}
+                        >
+                          {isSelected ? (
+                            <CheckCircle2 className="w-5 h-5 text-white shrink-0" />
+                          ) : (
+                            <Circle className="w-5 h-5 text-neutral-500 shrink-0" />
+                          )}
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-bold text-white leading-tight lowercase">
+                              {srv.name}
+                            </span>
+                            <span className="text-xs text-neutral-400 truncate mt-0.5">
+                              {srv.tip}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2.5">
@@ -1292,7 +1345,7 @@ export default function Playeranime({
           </div>
 
           {/* Video Player Box */}
-          <div className="relative w-full h-[64vw] max-h-[420px] min-h-[250px] sm:h-[56vw] sm:max-h-[520px] md:h-[650px] md:max-h-[80vh] md:min-h-[540px] lg:h-[720px] xl:h-[780px] rounded-2xl md:rounded-3xl overflow-hidden bg-neutral-900/90 border border-white/10 shadow-2xl flex flex-col items-center justify-center">
+          <div className="relative w-full aspect-video max-h-[calc(100vh-190px)] min-h-[240px] rounded-2xl md:rounded-3xl overflow-hidden bg-neutral-900/90 border border-white/10 shadow-2xl flex flex-col items-center justify-center">
             {loading && !streamUrl ? (
               <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-900/90 gap-3">
                 <div className="w-12 h-12 rounded-full bg-white/5 border border-white/20 backdrop-blur-md flex items-center justify-center shadow-[0_0_25px_rgba(255,255,255,0.15)] animate-pulse">

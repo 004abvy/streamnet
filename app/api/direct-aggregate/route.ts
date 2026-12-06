@@ -303,12 +303,12 @@ export async function GET(request: NextRequest) {
           if (!anilistId) return [];
           try {
             const epRes = await fetch(
-              `${ANIVEXA_URL}/episodes/anikoto/reanime/animegg/${anilistId}`,
+              `${ANIVEXA_URL}/episodes/reanime/aniwaves/anipm/${anilistId}`,
               { signal: AbortSignal.timeout(7000) }
             );
             if (!epRes.ok) return [];
             const epData = await epRes.json();
-            const providers = ['anikoto', 'reanime', 'mkissa', 'animegg'];
+            const providers = ['reanime', 'aniwaves', 'anipm', 'anikoto'];
             const subResults: any[] = [];
 
             for (const mode of ['sub', 'dub'] as const) {

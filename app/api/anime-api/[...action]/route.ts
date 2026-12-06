@@ -133,8 +133,8 @@ export async function GET(
       const mediaId = endpoint.replace('episodes-info/', '');
       try {
         const anivexaRes = await fetch(
-          `${ANIVEXA_URL}/episodes/anikoto/reanime/animegg/${mediaId}`,
-          { signal: AbortSignal.timeout(28000) }
+          `${ANIVEXA_URL}/episodes/reanime/aniwaves/anipm/${mediaId}`,
+          { signal: AbortSignal.timeout(15000) }
         );
         if (anivexaRes.ok) {
           const data = await anivexaRes.json();
@@ -143,7 +143,28 @@ export async function GET(
           });
         }
       } catch (e) {
-        console.warn('[anime-api] episodes-info failed:', e);
+        console.warn('[anime-api] episodes-info local failed, trying animetsu fallback:', e);
+      }
+      try {
+        const animetsuRes = await fetch(
+          `https://api.animetsu.site/episodes/reanime/aniwaves/anipm/${mediaId}`,
+          {
+            headers: {
+              Origin: 'https://animetsu.site',
+              Referer: 'https://animetsu.site/',
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+            },
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+        if (animetsuRes.ok) {
+          const data = await animetsuRes.json();
+          return NextResponse.json(data, {
+            headers: { 'Access-Control-Allow-Origin': '*' },
+          });
+        }
+      } catch (e) {
+        console.warn('[anime-api] episodes-info animetsu fallback failed:', e);
       }
       return NextResponse.json({ error: 'Failed to fetch episodes' }, { status: 500 });
     }
@@ -151,20 +172,192 @@ export async function GET(
     // 1d. /stream-info/<episodeId>
     if (endpoint.startsWith('stream-info/')) {
       const epId = endpoint.replace('stream-info/', '');
+      const reanimeMatch = epId.match(/^watch\/reanime\/(\d+)\/(sub|dub)\/(?:reanime-)?(\d+)$/);
+      const animetsuStreamUrl = reanimeMatch
+        ? `https://api.animetsu.site/stream/reanime/${reanimeMatch[1]}/${reanimeMatch[2]}/${reanimeMatch[3]}`
+        : null;
+
+      let data: any = null;
       try {
         const anivexaRes = await fetch(`${ANIVEXA_URL}/${epId}`, {
           signal: AbortSignal.timeout(15000),
         });
         if (anivexaRes.ok) {
-          const data = await anivexaRes.json();
-          return NextResponse.json(data, {
-            headers: { 'Access-Control-Allow-Origin': '*' },
-          });
+          data = await anivexaRes.json();
         }
       } catch (e) {
-        console.warn('[anime-api] stream-info failed:', e);
+        console.warn('[anime-api] stream-info local failed:', e);
+      }
+
+      if (!data) {
+        try {
+          const animetsuRes = await fetch(`https://api.animetsu.site/${epId}`, {
+            headers: {
+              Origin: 'https://animetsu.site',
+              Referer: 'https://animetsu.site/',
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+            },
+            signal: AbortSignal.timeout(15000),
+          });
+          if (animetsuRes.ok) {
+            data = await animetsuRes.json();
+          }
+        } catch (e) {
+          console.warn('[anime-api] stream-info animetsu fallback failed:', e);
+        }
+      }
+
+      if (data) {
+        if (animetsuStreamUrl) {
+          data.stream_url = animetsuStreamUrl;
+          data.headers = {
+            ...(data.headers || {}),
+            Origin: 'https://animetsu.site',
+            Referer: 'https://animetsu.site/',
+          };
+          if (Array.isArray(data.streams) && data.streams.length > 0) {
+            data.streams[0] = {
+              ...data.streams[0],
+              url: animetsuStreamUrl,
+              referer: 'https://animetsu.site/',
+            };
+          }
+        }
+        return NextResponse.json(data, {
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        });
       }
       return NextResponse.json({ error: 'Failed to fetch stream' }, { status: 500 });
+    }
+
+    // 1e. /animetsu?server=bee|kite|ree|wave|cloud&anilistId=...&ep=...&audio=sub|dub
+    if (endpoint === 'animetsu') {
+      const server = (searchParams.get('server') || 'bee').toLowerCase();
+      const anilistId = searchParams.get('anilistId') || '';
+      const ep = searchParams.get('ep') || '1';
+      const audio = searchParams.get('audio') === 'dub' ? 'dub' : 'sub';
+
+      if (!anilistId) {
+        return NextResponse.json({ error: 'Missing anilistId' }, { status: 400 });
+      }
+
+      const animetsuHeaders = {
+        Origin: 'https://animetsu.site',
+        Referer: 'https://animetsu.site/',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+      };
+
+      const fetchAnimetsuJson = async (path: string, timeoutMs = 8000) => {
+        try {
+          const r = await fetch(`https://api.animetsu.site/${path}`, {
+            headers: animetsuHeaders,
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          if (r.ok) return await r.json();
+        } catch {}
+        return null;
+      };
+
+      const buildDirectResult = async (providerKey: string, epPrefix: string) => {
+        const streamUrl = `https://api.animetsu.site/stream/${providerKey}/${encodeURIComponent(anilistId)}/${audio}/${ep}`;
+        const meta = await fetchAnimetsuJson(`watch/${providerKey}/${encodeURIComponent(anilistId)}/${audio}/${epPrefix}-${ep}`, 6000);
+        let finalStreamUrl = streamUrl;
+        if (meta?.proxied_stream_url) {
+          finalStreamUrl = meta.proxied_stream_url.startsWith('/')
+            ? `https://api.animetsu.site${meta.proxied_stream_url}`
+            : meta.proxied_stream_url;
+        } else if (meta?.streams?.[0]?.proxied_url) {
+          const pu = meta.streams[0].proxied_url;
+          finalStreamUrl = pu.startsWith('/') ? `https://api.animetsu.site${pu}` : pu;
+        }
+        return {
+          ...(meta || {}),
+          server,
+          stream_url: finalStreamUrl,
+          headers: animetsuHeaders,
+          subtitles: meta?.subtitles || meta?.tracks || meta?.captions || [],
+        };
+      };
+
+      if (server === 'bee') {
+        const res = await buildDirectResult('zoko', 'zoko');
+        return NextResponse.json(res, { headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+
+      if (server === 'kite') {
+        const res = await buildDirectResult('anipmbeta', 'anipmbeta');
+        return NextResponse.json(res, { headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+
+      if (server === 'ree') {
+        const res = await buildDirectResult('reanime', 'reanime');
+        return NextResponse.json(res, { headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+
+      if (server === 'wave') {
+        const meta = await fetchAnimetsuJson(`watch/aniwaves/${encodeURIComponent(anilistId)}/${audio}/aniwaves-${ep}`, 10000);
+        const streams = Array.isArray(meta?.streams) ? meta.streams : [];
+        const hlsStream = streams.find((s: any) => (s.type === 'hls' || String(s.url || '').includes('.m3u8')) && (s.proxied_url || s.url));
+        const embedStream = streams.find((s: any) => s.type === 'embed' && s.url);
+        if (hlsStream) {
+          const rawUrl = hlsStream.proxied_url || hlsStream.url;
+          const finalUrl = rawUrl.startsWith('/') ? `https://api.animetsu.site${rawUrl}` : rawUrl;
+          return NextResponse.json({
+            ...meta,
+            server,
+            stream_url: finalUrl,
+            headers: animetsuHeaders,
+            subtitles: meta?.subtitles || hlsStream.subtitles || [],
+          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
+        }
+        if (embedStream?.url) {
+          return NextResponse.json({
+            ...meta,
+            server,
+            embeds: [{ url: embedStream.url, name: embedStream.server || 'wave' }],
+          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
+        }
+        return NextResponse.json({ error: 'No wave stream found' }, { status: 404 });
+      }
+
+      if (server === 'cloud') {
+        const flixTargetUrl = `https://reanime.to/api/flix/${encodeURIComponent(anilistId)}/${ep}`;
+        let flixData: any = null;
+        try {
+          const r = await fetch(flixTargetUrl, {
+            headers: { 'User-Agent': animetsuHeaders['User-Agent'] },
+            signal: AbortSignal.timeout(7000),
+          });
+          if (r.ok) flixData = await r.json();
+        } catch {}
+        if (!flixData?.servers?.length) {
+          try {
+            const r = await fetch(`https://anivexa-proxy.apiplay.workers.dev/?url=${encodeURIComponent(flixTargetUrl)}`, {
+              signal: AbortSignal.timeout(7000),
+            });
+            if (r.ok) flixData = await r.json();
+          } catch {}
+        }
+        const embedUrl = flixData?.servers?.[0]?.embed || flixData?.servers?.[0]?.url || flixData?.embed;
+        if (embedUrl) {
+          return NextResponse.json({
+            server,
+            embeds: [{ url: embedUrl, name: 'cloud' }],
+          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
+        }
+        // Fallback to reanime embed if flix endpoint had no servers
+        const meta = await fetchAnimetsuJson(`watch/reanime/${encodeURIComponent(anilistId)}/${audio}/reanime-${ep}`, 6000);
+        const fallbackEmbed = meta?.streams?.[0]?.embed || meta?.embeds?.[0]?.url;
+        if (fallbackEmbed) {
+          return NextResponse.json({
+            server,
+            embeds: [{ url: fallbackEmbed, name: 'cloud' }],
+          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
+        }
+        return NextResponse.json({ error: 'No cloud embed found' }, { status: 404 });
+      }
+
+      return NextResponse.json({ error: 'Unknown server' }, { status: 400 });
     }
 
     // 2. /episodes/<show_id>?mode=sub|dub
@@ -174,13 +367,13 @@ export async function GET(
 
       try {
         const anivexaRes = await fetch(
-          `${ANIVEXA_URL}/episodes/anikoto/reanime/animegg/${showId}`,
+          `${ANIVEXA_URL}/episodes/reanime/aniwaves/anipm/${showId}`,
           { signal: AbortSignal.timeout(8000) }
         );
 
         if (anivexaRes.ok) {
           const data = await anivexaRes.json();
-          const providers = ['anikoto', 'reanime', 'mkissa', 'animegg'];
+          const providers = ['reanime', 'aniwaves', 'anipm', 'anikoto'];
           let epList: number[] = [];
 
           for (const p of providers) {
@@ -214,13 +407,13 @@ export async function GET(
 
       try {
         const anivexaRes = await fetch(
-          `${ANIVEXA_URL}/episodes/anikoto/reanime/animegg/${showId}`,
+          `${ANIVEXA_URL}/episodes/reanime/aniwaves/anipm/${showId}`,
           { signal: AbortSignal.timeout(8000) }
         );
 
         if (anivexaRes.ok) {
           const epData = await anivexaRes.json();
-          const providers = ['anikoto', 'reanime', 'mkissa', 'animegg'];
+          const providers = ['reanime', 'aniwaves', 'anipm', 'anikoto'];
           let chosenEpId: string | null = null;
 
           for (const p of providers) {

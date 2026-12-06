@@ -118,7 +118,10 @@ export async function GET(
       let effectiveOrigin: string | undefined = upstreamHeaders['Origin'] || upstreamHeaders['origin'] || undefined;
 
       const lowerUrl = decodedUrl.toLowerCase();
-      if (lowerUrl.includes('cheaptruckrepairs') || lowerUrl.includes('cinejoy')) {
+      if (lowerUrl.includes('api.animetsu.site')) {
+        effectiveReferer = 'https://animetsu.site/';
+        effectiveOrigin = 'https://animetsu.site';
+      } else if (lowerUrl.includes('cheaptruckrepairs') || lowerUrl.includes('cinejoy')) {
         effectiveReferer = 'https://cinejoy.pk/';
         effectiveOrigin = 'https://cinejoy.pk';
       } else if (
@@ -258,6 +261,7 @@ export async function GET(
       const contentType = response.headers.get('content-type') || '';
       const isActuallyManifest = !isExplicitMp4 && (isManifest || contentType.toLowerCase().includes('mpegurl') || decodedUrl.includes('playlist'));
 
+      let arrayBuffer: ArrayBuffer;
       if (isActuallyManifest) {
         const manifestText = await response.text();
         const trimmed = manifestText.trimStart();
@@ -336,9 +340,10 @@ export async function GET(
             }
           });
         }
+        arrayBuffer = new TextEncoder().encode(manifestText).buffer;
+      } else {
+        arrayBuffer = await response.arrayBuffer();
       }
-
-      let arrayBuffer = await response.arrayBuffer();
       const isVtt = subPath.endsWith('.vtt') || decodedUrl.toLowerCase().includes('.vtt');
       let streamContentType = response.headers.get('content-type') || (isVtt ? 'text/vtt; charset=utf-8' : (isExplicitMp4 ? 'video/mp4' : (subPath.endsWith('.ts') ? 'video/mp2t' : 'video/mp4')));
       if (isVtt) streamContentType = 'text/vtt; charset=utf-8';
