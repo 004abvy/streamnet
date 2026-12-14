@@ -11,9 +11,10 @@ export const maxDuration = 60;
 const TMDB_API_KEY = process.env.TMDB_API_KEY || 'a4e8c9bd39aadd7d67d8f0736c7a882a';
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 
-// In-memory cache for API route handlers
+// In-memory LRU-bounded cache for API route handlers
 const cache = new Map<string, { timestamp: number; data: any }>();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+const MAX_CACHE_SIZE = 500;
 
 function cachedJsonResponse(data: any, maxAge: number = 300) {
   return NextResponse.json(data, {
@@ -23,7 +24,11 @@ function cachedJsonResponse(data: any, maxAge: number = 300) {
   });
 }
 
-async function fetchFromTMDB(endpoint: string, params: Record<string, any> = {}) {
+async function fetchFromTMDB(
+  endpoint: string,
+  params: Record<string, any> = {},
+  timeoutMs: number = 8000
+) {
   const cleanParams: Record<string, string> = {
     api_key: TMDB_API_KEY,
   };
@@ -40,6 +45,8 @@ async function fetchFromTMDB(endpoint: string, params: Record<string, any> = {})
   if (cache.has(cacheKey)) {
     const cached = cache.get(cacheKey)!;
     if (Date.now() - cached.timestamp < CACHE_TTL) {
+      cache.delete(cacheKey);
+      cache.set(cacheKey, cached);
       return cached.data;
     }
     cache.delete(cacheKey);
@@ -54,6 +61,7 @@ async function fetchFromTMDB(endpoint: string, params: Record<string, any> = {})
 
   const response = await fetch(`${TMDB_BASE_URL}${endpoint}?${searchParams.toString()}`, {
     headers,
+    signal: AbortSignal.timeout(timeoutMs),
     next: { revalidate: 300 }
   });
 
@@ -63,6 +71,10 @@ async function fetchFromTMDB(endpoint: string, params: Record<string, any> = {})
   }
 
   const data = await response.json();
+  if (cache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey) cache.delete(oldestKey);
+  }
   cache.set(cacheKey, { timestamp: Date.now(), data });
   return data;
 }
@@ -498,7 +510,7 @@ export async function GET(
               query: displayTitle,
               language: 'en-US',
               include_adult: false,
-            });
+            }, 3000);
             const tmdbMatch = (tmdbSearch?.results || []).find(
               (r: any) =>
                 r?.poster_path &&

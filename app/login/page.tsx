@@ -231,7 +231,7 @@ export default function LoginPage() {
                   </svg>
                   Sign In
                 </span>
-                <Link href={email ? `/signup?email=${encodeURIComponent(email)}` : '/signup'} className={styles.tabBtn}>
+                <Link href={email ? `/signup?email=${encodeURIComponent(email)}` : '/signup'} prefetch={false} className={styles.tabBtn}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                     <circle cx="8.5" cy="7" r="4" />
@@ -379,7 +379,7 @@ export default function LoginPage() {
               </form>
               
               <div className={styles.cardFooter}>
-                Don't have an account? <Link href="/signup" className={styles.link}>Sign up</Link>
+                Don't have an account? <Link href="/signup" prefetch={false} className={styles.link}>Sign up</Link>
               </div>
             </div>
           )}

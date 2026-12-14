@@ -139,7 +139,7 @@ export default function ContinueWatchingPage() {
             <p className={styles.emptyDesc}>
               Movies and TV shows you start watching will automatically appear here so you can easily resume them.
             </p>
-            <Link href="/" className={styles.primaryBtn}>
+            <Link href="/" prefetch={false} className={styles.primaryBtn}>
               Explore Trending
             </Link>
           </div>
@@ -178,7 +178,7 @@ export default function ContinueWatchingPage() {
 
                 return (
                   <article className={styles.card} key={item.id}>
-                    <Link href={watchHref} className={styles.cardLink}>
+                    <Link href={watchHref} prefetch={false} className={styles.cardLink}>
                       <div className={styles.posterWrapper}>
                         <img
                           src={getMediaPosterUrl(item)}

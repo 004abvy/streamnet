@@ -130,28 +130,46 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
         const buttonColorMapping: Record<number, string> = {};
         const fontFamilies = new Set<string>();
 
-        for (const movie of visibleMovies) {
-          const fontPromise = getFontForMovie(movie.overview || '', movie.id);
-          const colorPromise = movie.backdrop_path 
-            ? getPosterGradient(`https://image.tmdb.org/t/p/w300${movie.backdrop_path}`)
-            : Promise.resolve('linear-gradient(135deg, #ffffff, #e0e0e0)');
-          const buttonColorPromise = movie.poster_path
-            ? getVibrantColor(`https://image.tmdb.org/t/p/w300${movie.poster_path}`)
-            : Promise.resolve('#ffffff');
+        await Promise.all(
+          visibleMovies.map(async (movie) => {
+            try {
+              const fontPromise = getFontForMovie(movie.overview || '', movie.id);
+              const colorPromise = movie.backdrop_path
+                ? getPosterGradient(
+                    movie.backdrop_path.startsWith('http')
+                      ? movie.backdrop_path
+                      : `https://image.tmdb.org/t/p/w300${movie.backdrop_path}`
+                  )
+                : Promise.resolve('linear-gradient(135deg, #ffffff, #e0e0e0)');
+              const buttonColorPromise = movie.poster_path
+                ? getVibrantColor(
+                    movie.poster_path.startsWith('http')
+                      ? movie.poster_path
+                      : `https://image.tmdb.org/t/p/w300${movie.poster_path}`
+                  )
+                : Promise.resolve('#ffffff');
 
-          const [font, color, buttonColor] = await Promise.all([fontPromise, colorPromise, buttonColorPromise]);
-          
-          if (font) {
-            fontMapping[movie.id] = font;
-            fontFamilies.add(font);
-          }
-          if (color) {
-            colorMapping[movie.id] = color;
-          }
-          if (buttonColor) {
-            buttonColorMapping[movie.id] = buttonColor;
-          }
-        }
+              const [font, color, buttonColor] = await Promise.all([
+                fontPromise,
+                colorPromise,
+                buttonColorPromise,
+              ]);
+
+              if (font) {
+                fontMapping[movie.id] = font;
+                fontFamilies.add(font);
+              }
+              if (color) {
+                colorMapping[movie.id] = color;
+              }
+              if (buttonColor) {
+                buttonColorMapping[movie.id] = buttonColor;
+              }
+            } catch {
+              // Preserve fallback hero typography/colors if a backdrop canvas extraction fails
+            }
+          })
+        );
 
         if (!isMounted) return;
         heroStylesCache.fonts = { ...heroStylesCache.fonts, ...fontMapping };
@@ -200,7 +218,7 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
     return () => clearInterval(interval);
   }, [loopMovies.length]);
 
-  if (isLoading || isStylesLoading) {
+  if (isLoading) {
     return (
       <div className={styles.heroWrapper}>
         <div className={styles.skeletonHero} aria-label="Loading hero spotlight">
@@ -232,8 +250,10 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
         url: window.location.href
       }).catch(() => {});
     } else {
-      navigator.clipboard.writeText(window.location.href);
-      alert('Link copied to clipboard!');
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(window.location.href).catch(() => {});
+        alert('Link copied to clipboard!');
+      }
     }
   };
 
@@ -244,10 +264,12 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
           key={`blur-${movie.id}-${index}`}
           className={styles.heroBackgroundBlur} 
           style={{ 
-            backgroundImage: `url(https://image.tmdb.org/t/p/original${movie.backdrop_path})`,
+            backgroundImage: movie.backdrop_path
+              ? `url(${movie.backdrop_path.startsWith('http') ? movie.backdrop_path : `https://image.tmdb.org/t/p/w780${movie.backdrop_path}`})`
+              : 'none',
             opacity: currentIndex === index ? 1 : 0,
             transition: 'opacity 1s ease-in-out',
-            willChange: 'opacity'
+            willChange: currentIndex === index ? 'opacity' : 'auto'
           }}
         />
       ))}
@@ -296,10 +318,10 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
                     <span className={styles.profileEmail}>{user.email || ''}</span>
                   </div>
                   <div className={styles.dropdownDivider} />
-                  <Link href="/saved" className={styles.dropdownItem} onClick={() => setShowProfileMenu(false)}>
+                  <Link href="/saved" prefetch={false} className={styles.dropdownItem} onClick={() => setShowProfileMenu(false)}>
                     Library / Bookmarks
                   </Link>
-                  <Link href="/settings" className={styles.dropdownItem} onClick={() => setShowProfileMenu(false)}>
+                  <Link href="/settings" prefetch={false} className={styles.dropdownItem} onClick={() => setShowProfileMenu(false)}>
                     Settings
                   </Link>
                   <div className={styles.dropdownDivider} />
@@ -325,11 +347,11 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
           >
             {loopMovies.map((movie, index) => {
               const mobilePoster = movie.poster_path
-                ? (movie.poster_path.startsWith('http') ? movie.poster_path : `https://image.tmdb.org/t/p/original${movie.poster_path}`)
-                : (movie.backdrop_path ? (movie.backdrop_path.startsWith('http') ? movie.backdrop_path : `https://image.tmdb.org/t/p/original${movie.backdrop_path}`) : '');
+                ? (movie.poster_path.startsWith('http') ? movie.poster_path : `https://image.tmdb.org/t/p/w780${movie.poster_path}`)
+                : (movie.backdrop_path ? (movie.backdrop_path.startsWith('http') ? movie.backdrop_path : `https://image.tmdb.org/t/p/w780${movie.backdrop_path}`) : '');
               
               const desktopBackdrop = movie.backdrop_path
-                ? (movie.backdrop_path.startsWith('http') ? movie.backdrop_path : `https://image.tmdb.org/t/p/original${movie.backdrop_path}`)
+                ? (movie.backdrop_path.startsWith('http') ? movie.backdrop_path : `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`)
                 : mobilePoster;
 
               return (
@@ -401,6 +423,7 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
                 {isUpcomingMedia(currentMovie) ? (
                   <Link
                     href={isTvShow ? `/tv/${currentMovie.id}` : `/movie/${currentMovie.id}`}
+                    prefetch={false}
                     className={styles.watchBtn}
                     style={{ 
                       backgroundColor: movieButtonColors[currentMovie.id] || '#ffffff',
@@ -430,6 +453,7 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
                       if (isAnime) return isTvShow ? `/tv/${currentMovie.id}?playAnime=true` : `/movie/${currentMovie.id}?playAnime=true`;
                       return isTvShow ? `/watch/tv/${currentMovie.id}/1/1` : `/watch/${currentMovie.id}`;
                     })()}
+                    prefetch={false}
                     className={styles.watchBtn}
                     style={{ backgroundColor: movieButtonColors[currentMovie.id] || '#ffffff', color: '#000000', border: 'none' }}
                     onClick={() => {
@@ -456,6 +480,7 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
 
                 <Link
                   href={isTvShow ? `/tv/${currentMovie.id}` : `/movie/${currentMovie.id}`}
+                  prefetch={false}
                   className={styles.detailsBtn}
                   style={{ backgroundColor: 'rgba(255, 255, 255, 0.05)', border: `1px solid ${movieButtonColors[currentMovie.id] || '#ffffff'}`, color: '#ffffff' }}
                 >

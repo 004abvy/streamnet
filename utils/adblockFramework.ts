@@ -726,6 +726,7 @@ export function installAdblockProtection(
 
       const vw = Math.min(docEl.clientWidth, window.innerWidth);
       const vh = Math.min(docEl.clientHeight, window.innerHeight);
+      if (typeof document !== 'undefined' && document.hidden) return;
       if (vw <= 0 || vh <= 0) return;
 
       const tol = Math.min(vw, vh) * 0.05;
@@ -735,9 +736,15 @@ export function installAdblockProtection(
       // Never touch legitimate StreamNet components
       if (
         el.closest('[class*="VideoPlayer"]') ||
+        el.closest('[class*="Playeranime"]') ||
+        el.closest('[data-media-player]') ||
+        el.closest('[class*="vds-"]') ||
         el.closest('[class*="Navbar"]') ||
+        el.closest('[class*="Sidebar"]') ||
+        el.closest('[class*="bottomBar"]') ||
         el.closest('[class*="SeasonEpisodeSelector"]') ||
         el.closest('[class*="modal"]') ||
+        el.closest('[role="dialog"]') ||
         el.closest('#__next')
       ) {
         return;
@@ -757,7 +764,7 @@ export function installAdblockProtection(
     } catch (err) {}
   };
 
-  const overlayInterval = setInterval(runOverlayBuster, 1500);
+  const overlayInterval = setInterval(runOverlayBuster, 3000);
   cleanups.push(() => clearInterval(overlayInterval));
 
   // =========================================================================
@@ -772,10 +779,15 @@ export function installAdblockProtection(
       if (
         node.closest('[class*="VideoPlayer"]') ||
         node.closest('[class*="Playeranime"]') ||
+        node.closest('[data-media-player]') ||
+        node.closest('[class*="vds-"]') ||
         node.closest('[class*="aspect-video"]') ||
         node.closest('[class*="Navbar"]') ||
+        node.closest('[class*="Sidebar"]') ||
+        node.closest('[class*="bottomBar"]') ||
         node.closest('[class*="SeasonEpisodeSelector"]') ||
         node.closest('[class*="DetailsTabs"]') ||
+        node.closest('[role="dialog"]') ||
         node.closest('#__next') ||
         node.closest('main') ||
         node.tagName === 'NEXT-ROUTE-ANNOUNCER'
@@ -825,12 +837,14 @@ export function installAdblockProtection(
         tag === 'dialog';
 
       let isSuspiciousZ = false;
-      try {
-        const style = window.getComputedStyle(node);
-        const zIndex = parseInt(style.zIndex, 10);
-        const isFloating = style.position === 'fixed' || style.position === 'absolute';
-        isSuspiciousZ = isFloating && zIndex > 999;
-      } catch (e) {}
+      if (node.parentElement === document.body || node.style.position === 'fixed') {
+        try {
+          const style = window.getComputedStyle(node);
+          const zIndex = parseInt(style.zIndex, 10);
+          const isFloating = style.position === 'fixed' || style.position === 'absolute';
+          isSuspiciousZ = isFloating && zIndex > 999;
+        } catch (e) {}
+      }
 
       if (isAdKeyword || isSuspiciousZ) {
         node.style.setProperty('z-index', '-99999', 'important');

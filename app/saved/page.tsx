@@ -256,10 +256,10 @@ export default function SavedPage() {
               Explore movies and TV shows to bookmark your favorite titles and watch them anytime.
             </p>
             <div className={styles.emptyActions}>
-              <Link href="/movies" className={styles.primaryBtn}>
+              <Link href="/movies" prefetch={false} className={styles.primaryBtn}>
                 Browse Movies
               </Link>
-              <Link href="/tv" className={styles.secondaryBtn}>
+              <Link href="/tv" prefetch={false} className={styles.secondaryBtn}>
                 Explore Series
               </Link>
             </div>

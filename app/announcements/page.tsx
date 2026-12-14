@@ -24,7 +24,7 @@ export default function AnnouncementsPage() {
           <h2 className={styles.emptyTitle}>No new notifications</h2>
           <p className={styles.emptySubtitle}>You&apos;re all caught up! Check back later for new updates.</p>
 
-          <Link href="/" className={styles.homeBtn}>
+          <Link href="/" prefetch={false} className={styles.homeBtn}>
             Back to Home
           </Link>
         </div>

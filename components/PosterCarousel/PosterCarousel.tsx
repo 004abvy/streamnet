@@ -73,7 +73,13 @@ export default function PosterCarousel({ title, movies, viewAllLink, onClear, on
     const nextIds = savedIds.includes(movie.id)
       ? savedIds.filter((id) => id !== movie.id)
       : [...savedIds, movie.id];
-    const saved = JSON.parse(localStorage.getItem('saved_items') || '[]');
+    let saved: Movie[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem('saved_items') || '[]');
+      if (Array.isArray(parsed)) saved = parsed;
+    } catch {
+      saved = [];
+    }
     const nextItems = nextIds.includes(movie.id)
       ? [...saved.filter((item: Movie) => item.id !== movie.id), movie]
       : saved.filter((item: Movie) => item.id !== movie.id);
@@ -91,8 +97,16 @@ export default function PosterCarousel({ title, movies, viewAllLink, onClear, on
 
   useEffect(() => {
     checkScroll();
-    window.addEventListener('resize', checkScroll);
-    return () => window.removeEventListener('resize', checkScroll);
+    let rafId = 0;
+    const onResize = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(checkScroll);
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [movies]);
 
   const getScrollAmount = () => {
@@ -171,7 +185,7 @@ export default function PosterCarousel({ title, movies, viewAllLink, onClear, on
             </button>
           )}
           {viewAllLink && (
-            <Link href={viewAllLink} className={styles.viewAll}>View All</Link>
+            <Link href={viewAllLink} prefetch={false} className={styles.viewAll}>View All</Link>
           )}
         </div>
       </div>
@@ -204,7 +218,7 @@ export default function PosterCarousel({ title, movies, viewAllLink, onClear, on
           ref={carouselRef}
           onScroll={checkScroll}
         >
-        {movies.map((movie) => {
+        {movies.map((movie, idx) => {
           const displayTitle = movie.title || movie.name;
           const displayDate = movie.release_date || movie.first_air_date;
           const year = displayDate ? displayDate.split('-')[0] : '';
@@ -226,7 +240,7 @@ export default function PosterCarousel({ title, movies, viewAllLink, onClear, on
           const progressPercent = movie.progress || (movie.currentTime && movie.duration ? Math.round((movie.currentTime / movie.duration) * 100) : 0);
           
           return (
-            <Link href={linkHref} key={movie.id} prefetch={true} className={styles.card}>
+            <Link href={linkHref} key={movie.id} prefetch={false} className={styles.card}>
               <GlareHover
                 width="100%"
                 height="100%"
@@ -244,7 +258,7 @@ export default function PosterCarousel({ title, movies, viewAllLink, onClear, on
                   src={getMediaPosterUrl(movie)}
                   alt={displayTitle}
                   className={styles.poster}
-                  loading="eager"
+                  loading={idx < 5 ? 'eager' : 'lazy'}
                   decoding="async"
                   onError={(e) => {
                     const target = e.currentTarget;

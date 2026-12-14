@@ -1,6 +1,6 @@
 'use client';
 
-import React, { use, useEffect, useState, useMemo, useRef, Suspense } from 'react';
+import React, { use, useCallback, useEffect, useState, useMemo, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -352,7 +352,7 @@ function DirectPlayerHubContent({ id }: { id: string }) {
   // 🚀 Netflix-Style Background Aggregator: Scans all direct scrapers in background
   useEffect(() => {
     if (!id) return;
-    
+
     setIsBackgroundScanning(true);
     setFetchingStream(true);
     setScanStatusNotice('Scanning audio languages & streams...');
@@ -373,11 +373,11 @@ function DirectPlayerHubContent({ id }: { id: string }) {
           setUnifiedAudioTracks(cleanInitial);
           const defaultAudio = (data.isAnime || isAnime)
             ? (cleanInitial.find((a: any) => a.language === 'ja' || a.label.toLowerCase().includes('japan')) ||
-               cleanInitial.find((a: any) => a.language === 'en-dub' || a.label.toLowerCase().includes('dub')) ||
-               cleanInitial[0])
+              cleanInitial.find((a: any) => a.language === 'en-dub' || a.label.toLowerCase().includes('dub')) ||
+              cleanInitial[0])
             : (cleanInitial.find((a: any) => a.label.toLowerCase().includes('hindi') || a.language === 'hi') ||
-               cleanInitial.find((a: any) => a.language === 'en' || a.label.toLowerCase().includes('english')) ||
-               cleanInitial[0]);
+              cleanInitial.find((a: any) => a.language === 'en' || a.label.toLowerCase().includes('english')) ||
+              cleanInitial[0]);
           const initialUrl = defaultAudio?.url || data.defaultStreamUrl;
           const initialLabel = defaultAudio?.label || data.defaultAudioLabel || 'Audio';
           setCurrentStreamUrl(initialUrl);
@@ -399,18 +399,18 @@ function DirectPlayerHubContent({ id }: { id: string }) {
                 // Use GET instead of HEAD to read manifest contents
                 const r = await fetch(track.url, { method: 'GET', signal: ac.signal });
                 clearTimeout(tid);
-                
+
                 if (!r.ok) return null;
-                
+
                 const contentType = r.headers.get('content-type') || '';
                 if (contentType.includes('text/html')) return null;
-                
+
                 const text = await r.text();
-                
+
                 if (text.includes('#EXT-X-MEDIA:TYPE=AUDIO')) {
                   const audioNames = [...text.matchAll(/#EXT-X-MEDIA:TYPE=AUDIO.*?NAME="([^"]+)"/gi)].map(m => m[1]);
                   const langCodes = [...text.matchAll(/#EXT-X-MEDIA:TYPE=AUDIO.*?LANGUAGE="([^"]+)"/gi)].map(m => m[1]);
-                  
+
                   const isValidLangName = (n: string) => {
                     const low = n.toLowerCase();
                     return !low.includes('audio') && !low.includes('track') && !low.includes('und') && low.length > 1 && low !== 'unknown';
@@ -456,17 +456,17 @@ function DirectPlayerHubContent({ id }: { id: string }) {
                     else if (firstLang.includes('fre') || firstLang.includes('fra')) track.language = 'fr';
                     else if (firstLang.includes('ita')) track.language = 'it';
                     else if (firstLang.includes('spa')) track.language = 'es';
-                    else track.language = firstLang.substring(0,2);
+                    else track.language = firstLang.substring(0, 2);
                   }
                 }
-                
+
                 return track;
               } catch {
                 return null;
               }
             })
           );
-          
+
           const workingAudio = audioResults
             .filter((r) => r.status === 'fulfilled' && r.value !== null)
             .map((r: any) => r.value);
@@ -474,31 +474,31 @@ function DirectPlayerHubContent({ id }: { id: string }) {
           // Test all subtitles in parallel (for anime, strictly keep only English subtitles)
           let workingSubs: any[] = [];
           if (data.subtitles && data.subtitles.length > 0) {
-             const rawSubs = (data.isAnime || isAnime)
-               ? data.subtitles.filter(isEnglishSub)
-               : data.subtitles;
-             const proxiedSubtitles = rawSubs.map((sub: any) => {
-               if (sub.url && !sub.url.startsWith(window.location.origin) && !sub.url.startsWith('/')) {
-                 return { ...sub, url: `/api/subtitle/proxy?url=${encodeURIComponent(sub.url)}` };
-               }
-               return sub;
-             });
-             const subResults = await Promise.allSettled(
-               proxiedSubtitles.map(async (sub: any) => {
-                 try {
-                   const ac = new AbortController();
-                   const tid = setTimeout(() => ac.abort(), 4000);
-                   const r = await fetch(sub.url, { method: 'GET', signal: ac.signal });
-                   clearTimeout(tid);
-                   return r.ok ? sub : null;
-                 } catch {
-                   return null;
-                 }
-               })
-             );
-             workingSubs = subResults
-               .filter((r) => r.status === 'fulfilled' && r.value !== null)
-               .map((r: any) => r.value);
+            const rawSubs = (data.isAnime || isAnime)
+              ? data.subtitles.filter(isEnglishSub)
+              : data.subtitles;
+            const proxiedSubtitles = rawSubs.map((sub: any) => {
+              if (sub.url && !sub.url.startsWith(window.location.origin) && !sub.url.startsWith('/')) {
+                return { ...sub, url: `/api/subtitle/proxy?url=${encodeURIComponent(sub.url)}` };
+              }
+              return sub;
+            });
+            const subResults = await Promise.allSettled(
+              proxiedSubtitles.map(async (sub: any) => {
+                try {
+                  const ac = new AbortController();
+                  const tid = setTimeout(() => ac.abort(), 4000);
+                  const r = await fetch(sub.url, { method: 'GET', signal: ac.signal });
+                  clearTimeout(tid);
+                  return r.ok ? sub : null;
+                } catch {
+                  return null;
+                }
+              })
+            );
+            workingSubs = subResults
+              .filter((r) => r.status === 'fulfilled' && r.value !== null)
+              .map((r: any) => r.value);
           }
 
           if (workingAudio.length > 0) {
@@ -572,17 +572,17 @@ function DirectPlayerHubContent({ id }: { id: string }) {
                   const tid = setTimeout(() => ac.abort(), 20000);
                   const r = await fetch(track.url, { method: 'GET', signal: ac.signal });
                   clearTimeout(tid);
-                  
+
                   if (!r.ok) return null;
-                  
+
                   const contentType = r.headers.get('content-type') || '';
                   if (contentType.includes('text/html')) return null;
-                  
+
                   const text = await r.text();
                   if (text.includes('#EXT-X-MEDIA:TYPE=AUDIO')) {
                     const audioNames = [...text.matchAll(/#EXT-X-MEDIA:TYPE=AUDIO.*?NAME="([^"]+)"/gi)].map(m => m[1]);
                     const langCodes = [...text.matchAll(/#EXT-X-MEDIA:TYPE=AUDIO.*?LANGUAGE="([^"]+)"/gi)].map(m => m[1]);
-                    
+
                     if (audioNames.length > 0) {
                       const uniqueNames = Array.from(new Set(audioNames));
                       let baseLabel = uniqueNames[0];
@@ -598,17 +598,17 @@ function DirectPlayerHubContent({ id }: { id: string }) {
                       else if (firstLang.includes('fre') || firstLang.includes('fra') || firstLang === 'fr') track.language = 'fr';
                       else if (firstLang.includes('ita') || firstLang === 'it') track.language = 'it';
                       else if (firstLang.includes('spa') || firstLang === 'es') track.language = 'es';
-                      else track.language = firstLang.substring(0,2);
+                      else track.language = firstLang.substring(0, 2);
                     }
                   }
-                  
+
                   return track;
                 } catch {
                   return null;
                 }
               })
             );
-            
+
             const workingAudio = audioResults
               .filter((r) => r.status === 'fulfilled' && r.value !== null)
               .map((r: any) => r.value);
@@ -696,7 +696,7 @@ function DirectPlayerHubContent({ id }: { id: string }) {
   }, [id, type, season, episode]);
 
   // Seamless Hot-Switch of Audio Language (Preserves exact playback time!)
-  const handleSelectAudioTrack = (track: UnifiedAudioTrack) => {
+  const handleSelectAudioTrack = useCallback((track: UnifiedAudioTrack) => {
     const currentTime =
       playbackTimeRef.current > 0
         ? playbackTimeRef.current
@@ -707,7 +707,7 @@ function DirectPlayerHubContent({ id }: { id: string }) {
 
     // Fast-path: Only switch in-place if it is the exact same underlying manifest with multiple audio tracks
     const isSameManifest = currentStreamUrl && (
-      currentStreamUrl.split('&lang=')[0].split('&forceTrack=')[0] === 
+      currentStreamUrl.split('&lang=')[0].split('&forceTrack=')[0] ===
       track.url.split('&lang=')[0].split('&forceTrack=')[0]
     );
 
@@ -751,7 +751,7 @@ function DirectPlayerHubContent({ id }: { id: string }) {
       else if (track.badge.includes('480')) setStreamQuality('480P');
     }
     setActiveSubmenu(null);
-  };
+  }, [currentStreamUrl]);
 
   // Switch Subtitle
   const handleSelectSubtitle = (subLabel: string) => {
@@ -872,10 +872,6 @@ function DirectPlayerHubContent({ id }: { id: string }) {
             track: track,
           };
         }),
-        onSelect: function (item: any) {
-          handleSelectAudioTrack(item.track);
-          return item.track.label;
-        },
       });
     }
     return settings;
@@ -900,7 +896,8 @@ function DirectPlayerHubContent({ id }: { id: string }) {
       case '2x': return 2.0;
       default: return 1.0;
     }
-  };  const handleAuth = (e: React.FormEvent) => {
+  };
+  const handleAuth = (e: React.FormEvent) => {
     e.preventDefault();
     if (authCode.trim() === '123') {
       sessionStorage.setItem('vip_auth', '123');
@@ -937,8 +934,8 @@ function DirectPlayerHubContent({ id }: { id: string }) {
             Enter <span className="text-white font-bold font-mono px-1.5 py-0.5 bg-[#928DAB]/25 rounded border border-[#928DAB]/30">123</span> to access premium 4K VIP servers.
           </p>
           <form onSubmit={handleAuth} className="flex flex-col gap-3 sm:gap-4">
-            <input 
-              type="text" 
+            <input
+              type="text"
               placeholder="Enter 123"
               value={authCode}
               onChange={(e) => {
@@ -953,14 +950,14 @@ function DirectPlayerHubContent({ id }: { id: string }) {
               <p className="text-xs text-red-400 font-semibold animate-shake">{authError}</p>
             )}
 
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               className="btn-grad w-full py-2.5 sm:py-3 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider active:scale-95"
             >
               Unlock Player
             </button>
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={() => router.back()}
               className="w-full bg-white/5 hover:bg-white/10 text-neutral-300 py-2.5 sm:py-3 rounded-xl transition-colors text-xs sm:text-sm font-semibold cursor-pointer active:scale-95"
             >
@@ -1087,9 +1084,8 @@ function DirectPlayerHubContent({ id }: { id: string }) {
         {/* Dynamic Ambient Glow */}
         {mounted && (
           <div
-            className={`absolute -inset-3 sm:-inset-5 md:-inset-7 z-0 pointer-events-none transition-opacity duration-500 select-none overflow-visible ${
-              isVideoPlaying ? 'opacity-75 sm:opacity-80' : 'opacity-50 sm:opacity-55'
-            }`}
+            className={`absolute -inset-3 sm:-inset-5 md:-inset-7 z-0 pointer-events-none transition-opacity duration-500 select-none overflow-visible ${isVideoPlaying ? 'opacity-75 sm:opacity-80' : 'opacity-50 sm:opacity-55'
+              }`}
           >
             {/* Real-time Video Canvas Mirror (Only on desktop) */}
             {!isMobileDevice && (
@@ -1097,17 +1093,15 @@ function DirectPlayerHubContent({ id }: { id: string }) {
                 ref={ambientCanvasRef}
                 width={48}
                 height={27}
-                className={`w-full h-full object-cover blur-[32px] sm:blur-[48px] md:blur-[64px] saturate-[160%] brightness-[1.1] transform scale-[1.04] sm:scale-[1.07] transition-all duration-300 ${
-                  hasLiveGlow ? 'opacity-100' : 'opacity-0'
-                }`}
+                className={`w-full h-full object-cover blur-[32px] sm:blur-[48px] md:blur-[64px] saturate-[160%] brightness-[1.1] transform scale-[1.04] sm:scale-[1.07] transition-all duration-300 ${hasLiveGlow ? 'opacity-100' : 'opacity-0'
+                  }`}
               />
             )}
 
             {/* Fallback Cinema Backdrop Ambient Lighting */}
             <div
-              className={`absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-500 ${
-                !hasLiveGlow || isMobileDevice ? 'opacity-100' : 'opacity-25'
-              }`}
+              className={`absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-500 ${!hasLiveGlow || isMobileDevice ? 'opacity-100' : 'opacity-25'
+                }`}
             >
               {backdropUrl ? (
                 <img
@@ -1172,6 +1166,9 @@ function DirectPlayerHubContent({ id }: { id: string }) {
                   }
                 }}
                 customSettings={customPlayerSettings}
+                onCustomSettingSelect={(item) => {
+                  if (item?.track) handleSelectAudioTrack(item.track);
+                }}
                 getInstance={(art) => {
                   artRef.current = art;
                   art.on('video:timeupdate', () => {

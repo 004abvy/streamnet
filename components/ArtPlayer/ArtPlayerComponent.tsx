@@ -30,6 +30,7 @@ export interface ArtPlayerProps {
   activeSubtitleLabel?: string;
   portalTarget?: HTMLElement | null;
   customSettings?: any[];
+  onCustomSettingSelect?: (item: any) => void;
   onEnded?: () => void;
   onError?: (err: any) => void;
   onSettingsClick?: () => void;
@@ -57,13 +58,30 @@ export default function ArtPlayerComponent({
   onSettingsClick,
   getInstance,
   customSettings = [],
+  onCustomSettingSelect,
   children,
 }: ArtPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const artInstanceRef = useRef<Artplayer | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
+  const onCustomSettingSelectRef = useRef(onCustomSettingSelect);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    onCustomSettingSelectRef.current = onCustomSettingSelect;
+  }, [onCustomSettingSelect]);
+
+  const normalizeCustomSetting = (setting: any, idx: number) => ({
+    ...setting,
+    name: setting.name || `custom-setting-${idx}`,
+    onSelect:
+      setting.onSelect ||
+      function (item: any) {
+        onCustomSettingSelectRef.current?.(item);
+        return item?.track?.label ?? item?.html;
+      },
+  });
 
   // Setup Web Audio API for hardware-level Audio Boost (1x to 3x)
   const applyAudioBoost = (video: HTMLVideoElement, gainValue: number) => {
@@ -429,7 +447,7 @@ export default function ArtPlayerComponent({
       settings: [
         // 1. Audio Language / Multi-Audio (Hindi, English, Japanese, etc.)
         ...(customSettings && customSettings.length > 0
-          ? customSettings
+          ? customSettings.map(normalizeCustomSetting)
           : [
               {
                 name: "audio-language-menu",
@@ -824,8 +842,8 @@ export default function ArtPlayerComponent({
     if (art?.setting && customSettings.length > 0) {
       customSettings.forEach((setting, idx) => {
         try {
-          const settingName = setting.name || `custom-setting-${idx}`;
-          const safeSetting = { ...setting, name: settingName };
+          const safeSetting = normalizeCustomSetting(setting, idx);
+          const settingName = safeSetting.name;
           const existing = art.setting.find(settingName);
           if (existing) {
             art.setting.update(safeSetting);

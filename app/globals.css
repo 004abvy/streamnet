@@ -50,7 +50,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 120Hz high-refresh rate hardware compositing for media surfaces */
+/* Hardware compositing only on active media playback surfaces */
 video, canvas {
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
@@ -58,18 +58,12 @@ video, canvas {
   -webkit-backface-visibility: hidden;
 }
 
-/* Netflix-grade persistent image cache and zero-latency smooth compositing */
 img {
-  content-visibility: visible !important;
   image-rendering: auto;
   -webkit-user-drag: none;
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 
-/* GPU composite scroll layers */
+/* Native touch momentum scrolling without forcing excessive GPU layer promotion */
 [class*="carousel"],
 [class*="scrollTrack"],
 [class*="track"],
@@ -77,10 +71,6 @@ img {
 [class*="episodeGrid"],
 [class*="genreList"],
 [class*="grid"] {
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
   -webkit-overflow-scrolling: touch;
 }
 

@@ -156,7 +156,7 @@ export default function Sidebar() {
                 <Link
                   key={item.label}
                   href={'/search'}
-                  prefetch={true}
+                  prefetch={false}
                   className={itemClass}
                   aria-label={item.label}
                 >
@@ -170,7 +170,7 @@ export default function Sidebar() {
               <Link
                 key={item.label}
                 href={item.link || '/'}
-                prefetch={true}
+                prefetch={false}
                 className={itemClass}
                 aria-label={item.label}
               >
@@ -209,19 +209,19 @@ export default function Sidebar() {
 
       {/* Mobile Bottom Bar */}
       <nav className={styles.bottomBar}>
-        <Link href="/" prefetch={true} className={styles.bottomBarLink}>
+        <Link href="/" prefetch={false} className={styles.bottomBarLink}>
           <Home color={getIconColor('/')} size={24} />
         </Link>
-        <Link href="/search" prefetch={true} className={styles.bottomBarLink}>
+        <Link href="/search" prefetch={false} className={styles.bottomBarLink}>
           <Search size={24} color={getIconColor('/search')} />
         </Link>
-        <Link href="/movies" prefetch={true} className={styles.bottomBarLink}>
+        <Link href="/movies" prefetch={false} className={styles.bottomBarLink}>
           <Film color={getIconColor('/movies')} size={24} />
         </Link>
-        <Link href="/tv" prefetch={true} className={styles.bottomBarLink}>
+        <Link href="/tv" prefetch={false} className={styles.bottomBarLink}>
           <Monitor color={getIconColor('/tv')} size={24} />
         </Link>
-        <Link href="/saved" prefetch={true} className={styles.bottomBarLink}>
+        <Link href="/saved" prefetch={false} className={styles.bottomBarLink}>
           <Library color={getIconColor('/saved')} size={24} />
         </Link>
         <button className={styles.bottomBarLink} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
@@ -246,7 +246,7 @@ export default function Sidebar() {
                 ) : (
                   <>
                     <div className={styles.userName}>Guest User</div>
-                    <Link href="/login" className={styles.userSub}>Sign in to sync your profile</Link>
+                    <Link href="/login" prefetch={false} className={styles.userSub}>Sign in to sync your profile</Link>
                   </>
                 )}
               </div>
@@ -255,39 +255,39 @@ export default function Sidebar() {
             <div className={styles.menuGrid}>
               <div className={styles.menuColumn}>
                 <h4 className={styles.menuGroupTitle}>MENU</h4>
-                <Link href="/" className={styles.menuItem}>
+                <Link href="/" prefetch={false} className={styles.menuItem}>
                   <Home size={18} /> Home
                 </Link>
-                <Link href="/search" className={styles.menuItem} onClick={() => setMobileMenuOpen(false)}>
+                <Link href="/search" prefetch={false} className={styles.menuItem} onClick={() => setMobileMenuOpen(false)}>
                   <Search size={18} /> Search
                 </Link>
-                <Link href="/saved" className={styles.menuItem}>
+                <Link href="/saved" prefetch={false} className={styles.menuItem}>
                   <Library size={18} /> Library
                 </Link>
 
                 <h4 className={styles.menuGroupTitle} style={{ marginTop: '1.5rem' }}>SERVICES</h4>
-                <Link href="/live-tv" className={styles.menuItem}>
+                <Link href="/live-tv" prefetch={false} className={styles.menuItem}>
                   <Tv size={18} /> IPTV
                 </Link>
               </div>
 
               <div className={styles.menuColumn}>
                 <h4 className={styles.menuGroupTitle}>MEDIA</h4>
-                <Link href="/movies" className={styles.menuItem}>
+                <Link href="/movies" prefetch={false} className={styles.menuItem}>
                   <Film size={18} /> Movies
                 </Link>
-                <Link href="/tv" className={styles.menuItem}>
+                <Link href="/tv" prefetch={false} className={styles.menuItem}>
                   <Monitor size={18} /> Tv shows
                 </Link>
-                <Link href="/anime" className={styles.menuItem}>
+                <Link href="/anime" prefetch={false} className={styles.menuItem}>
                   <Swords size={18} /> Anime
                 </Link>
-                <Link href="/collections" className={styles.menuItem}>
+                <Link href="/collections" prefetch={false} className={styles.menuItem}>
                   <FolderOpen size={18} /> Collections
                 </Link>
 
                 <h4 className={styles.menuGroupTitle} style={{ marginTop: '1.5rem' }}>SYSTEM</h4>
-                <Link href="/announcements" className={styles.menuItem}>
+                <Link href="/announcements" prefetch={false} className={styles.menuItem}>
                   <Bell size={18} /> Announcements
                 </Link>
               </div>

@@ -6,6 +6,31 @@ export const maxDuration = 30;
 
 const ANIVEXA_URL = process.env.NEXT_PUBLIC_ANIVEXA_URL || 'http://localhost:4000';
 
+const ANIME_META_CACHE_MAX = 300;
+const SEASONS_CACHE_TTL = 30 * 60 * 1000;
+const EPISODES_CACHE_TTL = 15 * 60 * 1000;
+const animeMetaCache = new Map<string, { timestamp: number; ttl: number; data: any }>();
+
+function getAnimeMetaCache(key: string) {
+  const entry = animeMetaCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > entry.ttl) {
+    animeMetaCache.delete(key);
+    return null;
+  }
+  animeMetaCache.delete(key);
+  animeMetaCache.set(key, entry);
+  return entry.data;
+}
+
+function setAnimeMetaCache(key: string, data: any, ttl: number) {
+  if (animeMetaCache.size >= ANIME_META_CACHE_MAX) {
+    const oldestKey = animeMetaCache.keys().next().value;
+    if (oldestKey) animeMetaCache.delete(oldestKey);
+  }
+  animeMetaCache.set(key, { timestamp: Date.now(), ttl, data });
+}
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ action: string[] }> }
@@ -193,6 +218,20 @@ export async function GET(
         return NextResponse.json({ seasons: [] });
       }
 
+      const seasonCacheKey = `seasons:${anilistIdParam || 0}:${searchParam.toLowerCase().trim()}`;
+      const cachedSeasons = getAnimeMetaCache(seasonCacheKey);
+      if (cachedSeasons) {
+        return NextResponse.json(
+          { seasons: cachedSeasons },
+          {
+            headers: {
+              'Access-Control-Allow-Origin': '*',
+              'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
+            },
+          }
+        );
+      }
+
       const seasonNodeQuery = `
         query ($id: Int, $search: String) {
           Media(id: $id, search: $search, type: ANIME) {
@@ -299,6 +338,13 @@ export async function GET(
         };
       });
 
+      if (seasons.length > 0) {
+        setAnimeMetaCache(seasonCacheKey, seasons, SEASONS_CACHE_TTL);
+        if (startNode?.id) {
+          setAnimeMetaCache(`seasons:${startNode.id}:`, seasons, SEASONS_CACHE_TTL);
+        }
+      }
+
       return NextResponse.json(
         { seasons },
         {
@@ -315,6 +361,20 @@ export async function GET(
       const mediaId = Number(endpoint.replace('anilist-episodes/', ''));
       if (!mediaId || Number.isNaN(mediaId)) {
         return NextResponse.json({ episodes: [] }, { status: 400 });
+      }
+
+      const epCacheKey = `ep:${mediaId}`;
+      const cachedEpisodes = getAnimeMetaCache(epCacheKey);
+      if (cachedEpisodes) {
+        return NextResponse.json(
+          { episodes: cachedEpisodes },
+          {
+            headers: {
+              'Access-Control-Allow-Origin': '*',
+              'Cache-Control': 'public, s-maxage=900, stale-while-revalidate=1800',
+            },
+          }
+        );
       }
 
       const epQuery = `
@@ -393,6 +453,10 @@ export async function GET(
           vote_average: zipEp?.rating ? Number(zipEp.rating) : undefined,
         };
       });
+
+      if (episodes.length > 0) {
+        setAnimeMetaCache(epCacheKey, episodes, EPISODES_CACHE_TTL);
+      }
 
       return NextResponse.json(
         { episodes },

@@ -55,6 +55,7 @@ export default function VideoPlayer({
   const [showWrongMovieModal, setShowWrongMovieModal] = useState<boolean>(false);
   const [vipInputCode, setVipInputCode] = useState<string>('');
   const [vipError, setVipError] = useState<string | null>(null);
+  const [selectedLanguage, setSelectedLanguage] = useState<string>(language || 'en');
 
   const containerRef = useRef<HTMLDivElement>(null);
   const ambientCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -124,7 +125,6 @@ export default function VideoPlayer({
     });
   };
 
-  const [selectedLanguage, setSelectedLanguage] = useState<string>(language || 'en');
 
   const handleSelectHindiLanguage = () => {
     setSelectedLanguage('hi');

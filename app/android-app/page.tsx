@@ -36,7 +36,7 @@ export default function AndroidAppPage() {
               </svg>
               Download APK (v1.0.0)
             </a>
-            <Link href="/movies" style={{ display: 'inline-flex', alignItems: 'center', padding: '14px 24px', borderRadius: '12px', background: 'rgba(255,255,255,0.06)', color: '#fff', border: '1px solid rgba(255,255,255,0.12)', textDecoration: 'none', fontWeight: 600 }}>
+            <Link href="/movies" prefetch={false} style={{ display: 'inline-flex', alignItems: 'center', padding: '14px 24px', borderRadius: '12px', background: 'rgba(255,255,255,0.06)', color: '#fff', border: '1px solid rgba(255,255,255,0.12)', textDecoration: 'none', fontWeight: 600 }}>
               Browse Web App
             </Link>
           </div>

@@ -63,7 +63,7 @@ function VerifyContent() {
       <h1 className={styles.title}>{success ? 'Account Activated!' : 'Verification Error'}</h1>
       <p className={styles.message}>{message}</p>
 
-      <Link href={success ? '/login' : '/signup'} className={styles.actionBtn}>
+      <Link href={success ? '/login' : '/signup'} prefetch={false} className={styles.actionBtn}>
         {success ? 'Log In to Your Account' : 'Back to Sign Up'}
       </Link>
     </div>

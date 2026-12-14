@@ -14,7 +14,7 @@ interface Genre {
   tvPoster: string;
 }
 
-const TMDB_IMG = 'https://image.tmdb.org/t/p/original';
+const TMDB_IMG = 'https://image.tmdb.org/t/p/w780';
 
 const INITIAL_GENRES: Genre[] = [
   {
@@ -100,6 +100,7 @@ export default function GenreExplorerSection() {
   const [isLoading, setIsLoading] = useState(() => !cachedGenres);
 
   useEffect(() => {
+    if (cachedGenres) return;
     let isMounted = true;
     const fetchLatestPosters = async () => {
       try {

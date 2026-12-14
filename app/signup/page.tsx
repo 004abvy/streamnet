@@ -213,7 +213,7 @@ export default function SignupPage() {
       <div className={styles.authContainer}>
         <div className={styles.authCard}>
           <div className={styles.segmentedTabs}>
-            <Link href={email ? `/login?email=${encodeURIComponent(email)}` : '/login'} className={styles.tabBtn}>
+            <Link href={email ? `/login?email=${encodeURIComponent(email)}` : '/login'} prefetch={false} className={styles.tabBtn}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
                 <polyline points="10 17 15 12 10 7" />
@@ -350,7 +350,7 @@ export default function SignupPage() {
           </form>
           
           <div className={styles.cardFooter}>
-            Already have an account? <Link href="/login" className={styles.link}>Log in</Link>
+            Already have an account? <Link href="/login" prefetch={false} className={styles.link}>Log in</Link>
           </div>
         </div>
       </div>

@@ -289,6 +289,7 @@ export default function TVDetailsPage({
               <>
                 <Link
                   href={standardPlayHref}
+                  prefetch={false}
                   className={styles.playNowBtn}
                   onClick={handlePlayNow}
                 >
@@ -297,6 +298,7 @@ export default function TVDetailsPage({
                 {!isAnime && (
                   <Link
                     href={vipPlayHref}
+                    prefetch={false}
                     className={`${styles.playNowBtn} btn-grad`}
                     style={{
                       backgroundImage: 'linear-gradient(to right, #1F1C2C 0%, #928DAB 51%, #1F1C2C 100%)',

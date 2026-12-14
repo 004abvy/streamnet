@@ -107,6 +107,7 @@ function ResetPasswordForm() {
 
         <Link
           href={`/login?email=${encodeURIComponent(email)}&reset=success`}
+          prefetch={false}
           className={styles.submitBtn}
           style={{ textDecoration: 'none', width: '100%' }}
         >
@@ -175,7 +176,7 @@ function ResetPasswordForm() {
         </form>
       ) : (
         <div className={styles.cardFooter}>
-          <Link href="/login" className={styles.link}>
+          <Link href="/login" prefetch={false} className={styles.link}>
             ← Return to Sign In
           </Link>
         </div>

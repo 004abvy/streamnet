@@ -198,13 +198,13 @@ export default function TrendingSection({ title, items, viewAllLink, isLoading }
     const isTv = item.media_type === 'tv' || Boolean(item.name && !item.title);
     const href = isTv ? `/tv/${item.id}` : `/movie/${item.id}`;
     const poster = item.poster_path
-      ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-      : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800&auto=format&fit=crop';
+      ? (item.poster_path.startsWith('http') ? item.poster_path : `https://image.tmdb.org/t/p/w500${item.poster_path}`)
+      : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=500&auto=format&fit=crop';
     const isBookmarked = bookmarkedIds.includes(item.id);
     const isUpcoming = isUpcomingMedia(item);
 
     return (
-      <Link href={href} key={item.id} prefetch={true} className={styles.posterCard}>
+      <Link href={href} key={item.id} prefetch={false} className={styles.posterCard}>
         <GlareHover
           width="100%"
           height="100%"
@@ -223,7 +223,7 @@ export default function TrendingSection({ title, items, viewAllLink, isLoading }
               <span className={styles.rankFallbackNumber}>{rank}</span>
             </div>
           )}
-          <img src={poster} alt={displayTitle} className={styles.posterImg} loading="eager" decoding="async" />
+          <img src={poster} alt={displayTitle} className={styles.posterImg} loading="lazy" decoding="async" />
           <div className={styles.posterOverlay} />
 
           <button
@@ -268,9 +268,9 @@ export default function TrendingSection({ title, items, viewAllLink, isLoading }
     const detailsHref = isTv ? `/tv/${item.id}` : `/movie/${item.id}`;
     const watchHref = isTv ? `/watch/tv/${item.id}/1/1` : `/watch/${item.id}`;
     const backdrop = item.backdrop_path
-      ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}`
+      ? (item.backdrop_path.startsWith('http') ? item.backdrop_path : `https://image.tmdb.org/t/p/w780${item.backdrop_path}`)
       : item.poster_path
-        ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+        ? (item.poster_path.startsWith('http') ? item.poster_path : `https://image.tmdb.org/t/p/w500${item.poster_path}`)
         : 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop';
     const isBookmarked = bookmarkedIds.includes(item.id);
     const isUpcoming = isUpcomingMedia(item);
@@ -311,7 +311,7 @@ export default function TrendingSection({ title, items, viewAllLink, isLoading }
               {!isUpcoming && (
                 <Link
                   href={watchHref}
-                  prefetch={true}
+                  prefetch={false}
                   className={styles.playBtn}
                   onClick={(e) => handlePlayNow(e, item, isTv)}
                 >
@@ -322,7 +322,7 @@ export default function TrendingSection({ title, items, viewAllLink, isLoading }
                 </Link>
               )}
 
-              <Link href={detailsHref} prefetch={true} className={styles.detailsBtn}>
+              <Link href={detailsHref} prefetch={false} className={styles.detailsBtn}>
                 About
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                   <path d="M5 12h14M12 5l7 7-7 7" />
@@ -343,7 +343,7 @@ export default function TrendingSection({ title, items, viewAllLink, isLoading }
           {viewAllLink && (
             <>
               <span className={styles.separator}>|</span>
-              <Link href={viewAllLink} className={styles.viewAll}>
+              <Link href={viewAllLink} prefetch={false} className={styles.viewAll}>
                 View All
               </Link>
             </>

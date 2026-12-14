@@ -52,7 +52,13 @@ export default function PosterGrid({ title, movies, gridColumns, square = false,
     const nextIds = savedIds.includes(movie.id)
       ? savedIds.filter((id) => id !== movie.id)
       : [...savedIds, movie.id];
-    const saved = JSON.parse(localStorage.getItem('saved_items') || '[]');
+    let saved: Movie[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem('saved_items') || '[]');
+      if (Array.isArray(parsed)) saved = parsed;
+    } catch {
+      saved = [];
+    }
     const nextItems = nextIds.includes(movie.id)
       ? [...saved.filter((item: Movie) => item.id !== movie.id), movie]
       : saved.filter((item: Movie) => item.id !== movie.id);
@@ -93,7 +99,7 @@ export default function PosterGrid({ title, movies, gridColumns, square = false,
       <div
         className={`${styles.grid} ${gridColumns === 4 ? styles.grid4 : ''} ${gridColumns === 2 ? styles.grid2 : ''}`}
       >
-        {movies.map((movie) => {
+        {movies.map((movie, idx) => {
           const displayTitle = movie.title || movie.name;
           const displayDate = movie.release_date || movie.first_air_date;
           const year = displayDate ? displayDate.split('-')[0] : '';
@@ -111,7 +117,7 @@ export default function PosterGrid({ title, movies, gridColumns, square = false,
             <Link
               href={linkHref}
               key={movie.id}
-              prefetch={!isAdultContent}
+              prefetch={false}
               onClick={(e) => {
                 if (isAdultContent && !user) {
                   e.preventDefault();
@@ -138,7 +144,7 @@ export default function PosterGrid({ title, movies, gridColumns, square = false,
                   alt={displayTitle}
                   className={styles.poster}
                   style={isAdultContent ? { filter: 'blur(22px) brightness(0.45)', transform: 'scale(1.12)' } : undefined}
-                  loading="eager"
+                  loading={idx < 8 ? 'eager' : 'lazy'}
                   decoding="async"
                 />
                 {isAdultContent && (

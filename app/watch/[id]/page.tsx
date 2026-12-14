@@ -167,6 +167,7 @@ export default function WatchPage({
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Link
                     href={`/movie/${id}`}
+                    prefetch={false}
                     className="px-5 py-2.5 rounded-xl font-bold text-sm text-black transition-all flex items-center gap-2"
                     style={{
                       backgroundColor: posterColor,
