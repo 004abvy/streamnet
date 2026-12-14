@@ -1268,7 +1268,7 @@ export default function Playeranime({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999999] bg-neutral-950 text-white flex flex-col overflow-y-auto overflow-x-hidden selection:bg-white selection:text-black">
+    <div className="fixed inset-0 z-[9999999] bg-neutral-950 text-white flex flex-col overflow-y-auto overflow-x-hidden pb-20 md:pb-0 selection:bg-white selection:text-black">
       {/* Background Ambient Backdrop */}
       {activeBackdrop && (
         <div className="fixed inset-0 w-full h-full -z-10 overflow-hidden pointer-events-none">
@@ -1311,19 +1311,6 @@ export default function Playeranime({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {/* VIP Server Access Button */}
-                {tmdbId && (
-                  <button
-                    type="button"
-                    onClick={handleConvertToVip}
-                    className="inline-flex items-center gap-1 sm:gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider bg-white hover:bg-neutral-200 text-neutral-950 shadow-[0_0_20px_rgba(255,255,255,0.25)] hover:shadow-[0_0_25px_rgba(255,255,255,0.4)] transition-all cursor-pointer shrink-0 active:scale-95"
-                    title="Unlock VIP Cinema Player"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
-                    <span>VIP Cinema</span>
-                  </button>
-                )}
-
                 {/* Close Button */}
                 <button
                   type="button"
@@ -1414,32 +1401,6 @@ export default function Playeranime({
                     <span>23m Ep · Switch to VIP</span>
                   </button>
                 )}
-
-                {/* Audio Type Selector */}
-                <div className="flex items-center bg-white/[0.06] p-1 rounded-full border border-white/10 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleAudioToggle("sub")}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                      audioType === "sub"
-                        ? "bg-white text-neutral-950 shadow-md shadow-white/20"
-                        : "text-neutral-400 hover:text-white"
-                    }`}
-                  >
-                    SUB
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAudioToggle("dub")}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                      audioType === "dub"
-                        ? "bg-white text-neutral-950 shadow-md shadow-white/20"
-                        : "text-neutral-400 hover:text-white"
-                    }`}
-                  >
-                    DUB
-                  </button>
-                </div>
               </div>
             </div>
           </div>

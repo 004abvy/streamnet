@@ -125,18 +125,17 @@ export default function Sidebar() {
     return isPathActive(link) ? '#ffffff' : 'rgba(255, 255, 255, 0.75)';
   };
 
-  if (pathname?.startsWith('/watch')) {
-    return null;
-  }
+  const isWatchPage = pathname?.startsWith('/watch');
 
   return (
     <>
-      {/* Desktop Matte Clear Glass Sidebar */}
-      <aside
-        className={`${styles.sidebar} ${isExpanded ? styles.sidebarExpanded : ''}`}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-      >
+      {/* Desktop Matte Clear Glass Sidebar (hidden on /watch) */}
+      {!isWatchPage && (
+        <aside
+          className={`${styles.sidebar} ${isExpanded ? styles.sidebarExpanded : ''}`}
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+        >
         <div className={styles.sidebarInner}>
           <div 
             className={styles.activeBubble}
@@ -181,10 +180,11 @@ export default function Sidebar() {
             );
           })}
         </div>
-      </aside>
+        </aside>
+      )}
 
       {/* Desktop Search Overlay */}
-      {showSearch && (
+      {!isWatchPage && showSearch && (
         <div className={styles.searchOverlay}>
           <div className={styles.searchContainer}>
             <form onSubmit={handleSearchSubmit} className={styles.searchForm}>

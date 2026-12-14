@@ -294,7 +294,7 @@
   height: 64px;
   background-color: #000;
   border-top: 1px solid #1a1a24;
-  z-index: 10000;
+  z-index: 10000001;
   justify-content: space-around;
   align-items: center;
   padding-bottom: env(safe-area-inset-bottom);
@@ -323,7 +323,7 @@
   background: rgba(0, 0, 0, 0.95);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  z-index: 9999;
+  z-index: 10000000;
   overflow-y: auto;
   padding: 24px;
   display: flex;
@@ -441,8 +441,7 @@
   }
 }
 
-:global(body.hide-sidebar) .sidebar,
-:global(body.hide-sidebar) .bottomBar {
+:global(body.hide-sidebar) .sidebar {
   display: none !important;
   visibility: hidden !important;
   pointer-events: none !important;
