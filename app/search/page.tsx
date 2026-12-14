@@ -192,6 +192,8 @@ function SearchContent() {
         <form onSubmit={handleSearchFormSubmit} className={styles.searchForm}>
           <input
             ref={inputRef}
+            id="search-page-query"
+            name="q"
             type="text"
             value={inputQuery}
             onChange={(e) => {
@@ -214,6 +216,8 @@ function SearchContent() {
             className={styles.searchInput}
           />
           <input
+            id="search-page-year"
+            name="year"
             type="text"
             value={inputYear}
             onChange={(e) => {

@@ -191,6 +191,8 @@ export default function Sidebar() {
               <Search size={24} className={styles.searchIcon} />
               <input
                 ref={searchInputRef}
+                id="sidebar-search-input"
+                name="q"
                 type="text"
                 placeholder="Search movies, tv..."
                 value={query}

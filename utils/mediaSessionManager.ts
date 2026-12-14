@@ -88,7 +88,6 @@ export function initMediaSessionCleanup(): () => void {
 
   window.addEventListener('pagehide', handleCleanup);
   window.addEventListener('beforeunload', handleCleanup);
-  window.addEventListener('unload', handleCleanup);
   document.addEventListener('visibilitychange', handleVisibilityChange);
   document.addEventListener('fullscreenchange', handleFullscreenChange);
   document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
@@ -96,7 +95,6 @@ export function initMediaSessionCleanup(): () => void {
   return () => {
     window.removeEventListener('pagehide', handleCleanup);
     window.removeEventListener('beforeunload', handleCleanup);
-    window.removeEventListener('unload', handleCleanup);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     document.removeEventListener('fullscreenchange', handleFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);

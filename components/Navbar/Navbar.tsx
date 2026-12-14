@@ -492,6 +492,8 @@ export default function Navbar() {
             <form onSubmit={handleSearchSubmit} className={styles.searchBox}>
               <input
                 ref={searchInputRef}
+                id="navbar-search-input"
+                name="q"
                 type="text"
                 className={styles.searchInput}
                 placeholder="Search movies, tv..."

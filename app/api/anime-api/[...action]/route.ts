@@ -649,10 +649,14 @@ export async function GET(
 
       const server = (searchParams.get('server') || 'bee').toLowerCase();
       const resolved = await resolveAnimetsuServer(server);
-      return NextResponse.json(resolved.data, {
-        status: resolved.status,
-        headers: { 'Access-Control-Allow-Origin': '*' },
-      });
+      const httpStatus = resolved.status === 404 ? 200 : resolved.status;
+      return NextResponse.json(
+        resolved.status === 404 ? { server, available: false, ...resolved.data } : resolved.data,
+        {
+          status: httpStatus,
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        }
+      );
     }
 
     // 2. /episodes/<show_id>?mode=sub|dub
