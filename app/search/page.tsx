@@ -6,9 +6,11 @@ import PosterGrid from '../../components/PosterGrid/PosterGrid';
 import Pagination from '../../components/Pagination/Pagination';
 import Footer from '../../components/Footer/Footer';
 import DomeGallery from '../../components/reactbits/DomeGallery';
+import { useAuth } from '../../context/AuthContext';
 import styles from './search.module.css';
 
 function SearchContent() {
+  const { user, googleLogin } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
   const queryParam = searchParams.get('q') || '';
@@ -160,12 +162,19 @@ function SearchContent() {
   };
 
   const handleSelectSuggestion = (item: any) => {
+    const isAdultContent = Boolean(item.adult || item.isAdult);
+    if (isAdultContent && !user) {
+      googleLogin();
+      return;
+    }
     setShowSuggestions(false);
     setSuggestions([]);
     if (inputRef.current) {
       inputRef.current.blur();
     }
-    if (item.media_type === 'tv') {
+    if (item.media_type === 'anime') {
+      router.push(`/anime/${item.id}`);
+    } else if (item.media_type === 'tv') {
       router.push(`/tv/${item.id}`);
     } else {
       router.push(`/movie/${item.id}`);
@@ -229,9 +238,10 @@ function SearchContent() {
         {showSuggestions && suggestions.length > 0 && (
           <div className={styles.suggestionsDropdown}>
             {suggestions.map((item) => {
+              const isAdultContent = Boolean(item.adult || item.isAdult);
               const year = (item.release_date || item.first_air_date || '').split('-')[0];
               const poster = item.poster_path
-                ? `https://image.tmdb.org/t/p/w92${item.poster_path}`
+                ? (item.poster_path.startsWith('http') ? item.poster_path : `https://image.tmdb.org/t/p/w92${item.poster_path}`)
                 : 'https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?w=100&auto=format&fit=crop';
 
               return (
@@ -247,6 +257,7 @@ function SearchContent() {
                     src={poster}
                     alt={item.title || item.name}
                     className={styles.suggestionPoster}
+                    style={isAdultContent ? { filter: 'blur(8px) brightness(0.5)' } : undefined}
                     onError={(e) => {
                       const target = e.target as HTMLImageElement;
                       target.onerror = null;
@@ -259,8 +270,13 @@ function SearchContent() {
                     </div>
                     <div className={styles.suggestionMeta}>
                       <span className={styles.suggestionBadge}>
-                        {item.media_type === 'tv' ? 'TV Show' : 'Movie'}
+                        {item.media_type === 'anime' ? 'Anime' : item.media_type === 'tv' ? 'TV Show' : 'Movie'}
                       </span>
+                      {isAdultContent && (
+                        <span style={{ color: '#f87171', fontWeight: 700, fontSize: '11px' }}>
+                          • 18+{!user ? ' (Google Sign-In)' : ''}
+                        </span>
+                      )}
                       {year && <span>• {year}</span>}
                       {item.vote_average > 0 && (
                         <span className={styles.suggestionRating}>

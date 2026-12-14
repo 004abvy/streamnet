@@ -230,7 +230,7 @@ export default function HlsPlayer({
         }
 
         if (!data || !data.sources || data.sources.length === 0) {
-          console.error(
+          console.warn(
             "[HlsPlayer] No sources in response for:",
             omssUrl,
             data,

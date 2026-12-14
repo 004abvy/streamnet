@@ -197,7 +197,7 @@ export async function GET(
         const directCandidate = await fetch(decodedUrl, {
           cache: 'no-store',
           headers: proxyFetchHeaders,
-          signal: AbortSignal.timeout(3000),
+          signal: AbortSignal.timeout(8000),
         });
         response = directCandidate;
       } catch (err: any) {
@@ -214,7 +214,7 @@ export async function GET(
               'Referer': 'https://rivestream.ru/',
               'Origin': 'https://rivestream.ru',
             },
-            signal: AbortSignal.timeout(3000),
+            signal: AbortSignal.timeout(8000),
           });
           if (rawCandidate.ok) {
             response = rawCandidate;
@@ -227,7 +227,7 @@ export async function GET(
         try {
           const workerCandidate = await fetch(targetWorkerUrl, {
             cache: 'no-store',
-            signal: AbortSignal.timeout(3000),
+            signal: AbortSignal.timeout(8000),
           });
           if (workerCandidate.ok) {
             response = workerCandidate;
@@ -298,6 +298,18 @@ export async function GET(
             const endpoint = (manifest && !isSubMp4) ? 'proxy.m3u8' : (isSubMp4 ? 'proxy.mp4' : 'proxy.ts');
             return `${protocol}://${host}/api/stream/${endpoint}?${params.toString()}`;
           };
+          const isManifestTarget = (targetUrl: string) => {
+            if (targetUrl.includes('.mp4')) return false;
+            if (/\.m3u8(?:\?|$)/i.test(targetUrl) || targetUrl.includes('playlist')) return true;
+            try {
+              const parsed = new URL(targetUrl);
+              const innerUrl = parsed.searchParams.get('url');
+              if (innerUrl && !innerUrl.includes('.mp4')) {
+                return /\.m3u8(?:\?|$)/i.test(innerUrl) || innerUrl.includes('playlist');
+              }
+            } catch {}
+            return false;
+          };
           const lines = manifestText.split('\n');
           const rewritten = lines.map(line => {
             const uriMatch = line.match(/URI="([^"]+)"/);
@@ -307,8 +319,7 @@ export async function GET(
                 if (line.includes('TYPE=SUBTITLES') || mediaUrl.toLowerCase().includes('.vtt') || mediaUrl.toLowerCase().includes('.srt')) {
                   return line.replace(uriMatch[1], `${protocol}://${host}/api/subtitle/proxy?url=${encodeURIComponent(mediaUrl)}&referer=${encodeURIComponent(effectiveReferer || 'https://megaplay.buzz/')}`);
                 }
-                const isSubManifest = (/\.m3u8(?:\?|$)/i.test(mediaUrl) || mediaUrl.includes('playlist')) && !mediaUrl.includes('.mp4');
-                return line.replace(uriMatch[1], proxyUrl(mediaUrl, isSubManifest));
+                return line.replace(uriMatch[1], proxyUrl(mediaUrl, isManifestTarget(mediaUrl)));
               } catch {
                 return line;
               }
@@ -321,8 +332,7 @@ export async function GET(
                 if (fullChunkUrl.toLowerCase().includes('.vtt') || fullChunkUrl.toLowerCase().includes('.srt')) {
                   return `${protocol}://${host}/api/subtitle/proxy?url=${encodeURIComponent(fullChunkUrl)}&referer=${encodeURIComponent(effectiveReferer || 'https://megaplay.buzz/')}`;
                 }
-                const isSubManifest = (/\.m3u8(?:\?|$)/i.test(fullChunkUrl) || fullChunkUrl.includes('playlist')) && !fullChunkUrl.includes('.mp4');
-                return proxyUrl(fullChunkUrl, isSubManifest);
+                return proxyUrl(fullChunkUrl, isManifestTarget(fullChunkUrl));
               } catch {
                 return line;
               }

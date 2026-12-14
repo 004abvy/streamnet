@@ -10,6 +10,8 @@ import { saveWatchlist, saveContinueWatching, getResumeHref, isUpcomingMedia, ge
 import { getPosterGradient, getVibrantColor } from '../../../utils/colorHelper';
 import styles from './movieDetails.module.css';
 import { Play, Bookmark, Calendar, Film, ArrowLeft } from 'lucide-react';
+import AdultGate from '../../../components/AdultGate';
+import { useAuth } from '../../../context/AuthContext';
 
 export default function MovieDetailsPage({
   params,
@@ -17,6 +19,7 @@ export default function MovieDetailsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const { user, loading: authLoading } = useAuth();
   const [movie, setMovie] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isSaved, setIsSaved] = useState(false);
@@ -181,6 +184,10 @@ export default function MovieDetailsPage({
       router.push(isAnime ? '/anime' : '/movies');
     }
   };
+
+  if (movie?.adult && !authLoading && !user) {
+    return <AdultGate onBack={handleBack} />;
+  }
 
   return (
     <main className={styles.container}>

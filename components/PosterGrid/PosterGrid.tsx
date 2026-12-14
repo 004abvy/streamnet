@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { saveWatchlist, isUpcomingMedia } from '../../utils/userStorage';
+import { useAuth } from '../../context/AuthContext';
 import styles from './PosterGrid.module.css';
 import GlareHover from '../reactbits/GlareHover';
 
@@ -14,6 +15,8 @@ interface Movie {
   first_air_date?: string;
   media_type?: string;
   genre_ids?: number[];
+  adult?: boolean;
+  isAdult?: boolean;
 }
 
 interface PosterGridProps {
@@ -25,6 +28,7 @@ interface PosterGridProps {
 }
 
 export default function PosterGrid({ title, movies, gridColumns, square = false, isLoading }: PosterGridProps) {
+  const { user, googleLogin } = useAuth();
   const [savedIds, setSavedIds] = useState<number[]>([]);
 
   useEffect(() => {
@@ -95,11 +99,27 @@ export default function PosterGrid({ title, movies, gridColumns, square = false,
           const year = displayDate ? displayDate.split('-')[0] : '';
           const rating = movie.vote_average ? movie.vote_average.toFixed(1) : '8.0';
 
+          const isAdultContent = Boolean(movie.adult || movie.isAdult);
+          const isAnimeDirect = movie.media_type === 'anime';
           const isTV = movie.media_type === 'tv' || (movie.name && !movie.title);
-          const linkHref = isTV ? `/tv/${movie.id}` : `/movie/${movie.id}`;
-          
+          const linkHref = isAnimeDirect ? `/anime/${movie.id}` : isTV ? `/tv/${movie.id}` : `/movie/${movie.id}`;
+          const posterSrc = movie.poster_path
+            ? (movie.poster_path.startsWith('http') ? movie.poster_path : `https://image.tmdb.org/t/p/w780${movie.poster_path}`)
+            : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800&auto=format&fit=crop';
+
           return (
-            <Link href={linkHref} key={movie.id} prefetch={true} className={`${styles.card} ${square ? styles.squareCard : ''}`}>
+            <Link
+              href={linkHref}
+              key={movie.id}
+              prefetch={!isAdultContent}
+              onClick={(e) => {
+                if (isAdultContent && !user) {
+                  e.preventDefault();
+                  googleLogin();
+                }
+              }}
+              className={`${styles.card} ${square ? styles.squareCard : ''}`}
+            >
               <GlareHover
                 width="100%"
                 height="100%"
@@ -114,12 +134,49 @@ export default function PosterGrid({ title, movies, gridColumns, square = false,
                 playOnce={false}
               >
                 <img
-                  src={movie.poster_path ? `https://image.tmdb.org/t/p/w780${movie.poster_path}` : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800&auto=format&fit=crop'}
+                  src={posterSrc}
                   alt={displayTitle}
                   className={styles.poster}
+                  style={isAdultContent ? { filter: 'blur(22px) brightness(0.45)', transform: 'scale(1.12)' } : undefined}
                   loading="eager"
                   decoding="async"
                 />
+                {isAdultContent && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      padding: '12px',
+                      textAlign: 'center',
+                      background: 'rgba(10, 10, 14, 0.45)',
+                      zIndex: 2,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '9999px',
+                        fontSize: '12px',
+                        fontWeight: 800,
+                        letterSpacing: '0.06em',
+                        background: 'rgba(220, 38, 38, 0.85)',
+                        color: '#ffffff',
+                        border: '1px solid rgba(255,255,255,0.2)',
+                      }}
+                    >
+                      18+
+                    </span>
+                    <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>
+                      {user ? '18+ Poster Hidden' : 'Sign in with Google to view'}
+                    </span>
+                  </div>
+                )}
                 <div className={styles.overlay}></div>
 
                 <button

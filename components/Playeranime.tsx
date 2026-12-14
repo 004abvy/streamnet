@@ -13,6 +13,7 @@ import { getSavedProgress, updateWatchProgress } from "../utils/userStorage";
 interface PlayeranimeProps {
   animeTitle: string;
   tmdbId?: string | number;
+  initialAnilistId?: number;
   type?: "tv" | "movie";
   initialSeason?: number;
   initialEpisode?: number;
@@ -99,6 +100,7 @@ function isThumbnailOrInvalidTrack(track: any): boolean {
 export default function Playeranime({
   animeTitle,
   tmdbId,
+  initialAnilistId,
   type = "tv",
   initialSeason = 1,
   initialEpisode = 1,
@@ -183,6 +185,7 @@ export default function Playeranime({
   const [vipError, setVipError] = useState<string | null>(null);
 
   // Movie runtime & duration mismatch detection
+  const [tmdbOriginalTitle, setTmdbOriginalTitle] = useState<string>("");
   const [expectedRuntime, setExpectedRuntime] = useState<number | null>(null);
   const [streamDuration, setStreamDuration] = useState<number | null>(null);
   const [isMismatchDismissed, setIsMismatchDismissed] = useState<boolean>(false);
@@ -200,6 +203,8 @@ export default function Playeranime({
     val === "bee" || val === "kite" || val === "ree" || val === "wave" || val === "cloud";
 
   const [activeSource, setActiveSource] = useState<AnimeSource>("bee");
+  const [availableServers, setAvailableServers] = useState<AnimeSource[]>(["bee", "kite", "ree", "wave", "cloud"]);
+  const [checkingServers, setCheckingServers] = useState<boolean>(false);
   const [isServerMenuOpen, setIsServerMenuOpen] = useState<boolean>(false);
   const [activeHianimeServer, setActiveHianimeServer] = useState<string>("hd-1");
 
@@ -355,6 +360,9 @@ export default function Playeranime({
         if (data && data.backdrop_path) {
           setTmdbBackdrop(`https://image.tmdb.org/t/p/original${data.backdrop_path}`);
         }
+        if (data && (data.original_name || data.original_title)) {
+          setTmdbOriginalTitle(data.original_name || data.original_title);
+        }
         if (data && typeof data.runtime === "number" && data.runtime > 0) {
           setExpectedRuntime(data.runtime);
         }
@@ -427,6 +435,22 @@ export default function Playeranime({
       return seasonAnimeCache.current.get(season)!;
     }
 
+    if (initialAnilistId && season === 1) {
+      let epData: any = {};
+      try {
+        const epRes = await fetchWithTimeout(
+          `/api/anime-api/episodes-info/${initialAnilistId}`,
+          { signal }
+        );
+        if (epRes.ok) {
+          epData = await epRes.json();
+        }
+      } catch {}
+      const entry = { anilistId: initialAnilistId, animeData: epData };
+      seasonAnimeCache.current.set(season, entry);
+      return entry;
+    }
+
     const currentSeasonObj = (tmdbSeasons || []).find(
       (s: any) => s.season_number === season
     );
@@ -443,6 +467,15 @@ export default function Playeranime({
       searchCandidates.push(`${animeTitle} Part ${season}`);
     }
     searchCandidates.push(animeTitle);
+    if (tmdbOriginalTitle && tmdbOriginalTitle.toLowerCase() !== animeTitle.toLowerCase()) {
+      if (season > 1) {
+        searchCandidates.push(`${tmdbOriginalTitle} Season ${season}`);
+        searchCandidates.push(`${tmdbOriginalTitle} ${season}`);
+      }
+      searchCandidates.push(tmdbOriginalTitle);
+    }
+
+    let fallbackEntry: { anilistId: number; animeData: any } | null = null;
 
     for (const candidate of searchCandidates) {
       try {
@@ -489,10 +522,18 @@ export default function Playeranime({
             seasonAnimeCache.current.set(season, entry);
             return entry;
           }
+          if (!fallbackEntry) {
+            fallbackEntry = { anilistId: media.id, animeData: epData };
+          }
+        } else if (!fallbackEntry) {
+          fallbackEntry = { anilistId: media.id, animeData: {} };
         }
       } catch {}
     }
-    return null;
+    if (fallbackEntry) {
+      seasonAnimeCache.current.set(season, fallbackEntry);
+    }
+    return fallbackEntry;
   };
 
   // 1. Fetch anime metadata and episodes for the current active season
@@ -528,7 +569,54 @@ export default function Playeranime({
     return () => {
       isCancelled = true;
     };
-  }, [animeTitle, currentSeason, tmdbSeasons]);
+  }, [animeTitle, currentSeason, tmdbSeasons, tmdbOriginalTitle]);
+
+  // Check all Animetsu servers in parallel for the current episode and hide broken ones
+  useEffect(() => {
+    if (!anilistId) return;
+    const abortController = new AbortController();
+    setAvailableServers(["bee", "kite", "ree", "wave", "cloud"]);
+    setCheckingServers(true);
+
+    let epForCheck = currentEpisode;
+    const data = animeDataRef.current || animeData;
+    if (data) {
+      for (const p of ["reanime", "aniwaves", "anipm", "anikoto"]) {
+        const pEps = data[p]?.episodes?.[audioType] || data[p]?.episodes?.["sub"];
+        if (Array.isArray(pEps) && pEps.length > 0) {
+          const found = findAnimeEpisode(pEps, currentSeason, currentEpisode, priorCount);
+          if (found?.number) {
+            epForCheck = found.number;
+            break;
+          }
+        }
+      }
+    }
+
+    fetch(
+      `/api/anime-api/check-servers?anilistId=${encodeURIComponent(String(anilistId))}&ep=${encodeURIComponent(String(epForCheck))}&audio=${encodeURIComponent(audioType)}`,
+      { signal: abortController.signal }
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!json || !Array.isArray(json.working)) return;
+        const working = json.working.filter(isValidAnimetsuSource);
+        if (working.length > 0) {
+          setAvailableServers(working);
+          setActiveSource((prev) => (working.includes(prev) ? prev : working[0]));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!abortController.signal.aborted) {
+          setCheckingServers(false);
+        }
+      });
+
+    return () => {
+      abortController.abort();
+    };
+  }, [anilistId, currentEpisode, currentSeason, audioType, animeDataVersion]);
 
   // Handle Audio Type toggle
   const handleAudioToggle = (type: "sub" | "dub") => {
@@ -1265,7 +1353,13 @@ export default function Playeranime({
 
                 {isServerMenuOpen && (
                   <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 rounded-2xl bg-[#111114]/98 backdrop-blur-xl border border-white/10 p-2 shadow-2xl z-50 flex flex-col gap-1">
-                    {ANIMETSU_SERVERS.map((srv) => {
+                    {checkingServers && (
+                      <div className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-neutral-400">
+                        <Loader className="w-3 h-3 animate-spin" />
+                        <span>Checking working servers...</span>
+                      </div>
+                    )}
+                    {ANIMETSU_SERVERS.filter((srv) => availableServers.includes(srv.id)).map((srv) => {
                       const isSelected = activeSource === srv.id;
                       return (
                         <button
@@ -1436,7 +1530,7 @@ export default function Playeranime({
                         Loading Episode {currentEpisode}
                       </span>
                       <span className="text-[10px] text-neutral-400 font-medium">
-                        Season {currentSeason} · {audioType.toUpperCase()} · Server {activeSource === "anivexa" ? "1" : activeSource === "hianime" ? "2" : "3"}
+                        Season {currentSeason} · {audioType.toUpperCase()} · Server {activeSource}
                       </span>
                     </div>
                   </div>

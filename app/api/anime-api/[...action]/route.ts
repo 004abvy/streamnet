@@ -128,6 +128,51 @@ export async function GET(
       return NextResponse.json({ data: { Media: null } });
     }
 
+    // 1b-2. /media/<anilistId>
+    if (endpoint.startsWith('media/')) {
+      const mediaId = Number(endpoint.replace('media/', ''));
+      if (!mediaId || Number.isNaN(mediaId)) {
+        return NextResponse.json({ error: 'Invalid AniList ID' }, { status: 400 });
+      }
+
+      const query = `
+        query ($id: Int) {
+          Media (id: $id, type: ANIME) {
+            id
+            title { romaji english native }
+            description(asHtml: false)
+            bannerImage
+            coverImage { extraLarge large medium color }
+            episodes
+            format
+            seasonYear
+            averageScore
+            genres
+            isAdult
+          }
+        }
+      `;
+
+      try {
+        const aniRes = await fetch('https://graphql.anilist.co', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, variables: { id: mediaId } }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (aniRes.ok) {
+          const data = await aniRes.json();
+          return NextResponse.json(data, {
+            headers: { 'Access-Control-Allow-Origin': '*' },
+          });
+        }
+      } catch (e) {
+        console.warn('[anime-api] media lookup failed:', e);
+      }
+
+      return NextResponse.json({ data: { Media: null } });
+    }
+
     // 1c. /episodes-info/<mediaId>
     if (endpoint.startsWith('episodes-info/')) {
       const mediaId = endpoint.replace('episodes-info/', '');
@@ -231,8 +276,8 @@ export async function GET(
     }
 
     // 1e. /animetsu?server=bee|kite|ree|wave|cloud&anilistId=...&ep=...&audio=sub|dub
-    if (endpoint === 'animetsu') {
-      const server = (searchParams.get('server') || 'bee').toLowerCase();
+    // 1e-check. /check-servers?anilistId=...&ep=...&audio=sub|dub
+    if (endpoint === 'animetsu' || endpoint === 'check-servers') {
       const anilistId = searchParams.get('anilistId') || '';
       const ep = searchParams.get('ep') || '1';
       const audio = searchParams.get('audio') === 'dub' ? 'dub' : 'sub';
@@ -258,106 +303,178 @@ export async function GET(
         return null;
       };
 
-      const buildDirectResult = async (providerKey: string, epPrefix: string) => {
+      const buildDirectResult = async (srv: string, providerKey: string, epPrefix: string) => {
         const streamUrl = `https://api.animetsu.site/stream/${providerKey}/${encodeURIComponent(anilistId)}/${audio}/${ep}`;
         const meta = await fetchAnimetsuJson(`watch/${providerKey}/${encodeURIComponent(anilistId)}/${audio}/${epPrefix}-${ep}`, 6000);
+        const directUrl = meta?.stream_url || meta?.streams?.[0]?.url;
+        const directReferer = meta?.referer || meta?.streams?.[0]?.referer || meta?.streams?.[0]?.headers?.Referer;
         let finalStreamUrl = streamUrl;
-        if (meta?.proxied_stream_url) {
+        let finalHeaders: Record<string, string> = animetsuHeaders;
+
+        if (directUrl && providerKey !== 'anipmbeta') {
+          finalStreamUrl = directUrl;
+          if (directReferer) {
+            finalHeaders = { ...animetsuHeaders, Referer: directReferer, Origin: directReferer.replace(/\/$/, '') };
+          }
+        } else if (meta?.proxied_stream_url) {
           finalStreamUrl = meta.proxied_stream_url.startsWith('/')
             ? `https://api.animetsu.site${meta.proxied_stream_url}`
             : meta.proxied_stream_url;
         } else if (meta?.streams?.[0]?.proxied_url) {
           const pu = meta.streams[0].proxied_url;
           finalStreamUrl = pu.startsWith('/') ? `https://api.animetsu.site${pu}` : pu;
+        } else if (directUrl) {
+          finalStreamUrl = directUrl;
+          if (directReferer) {
+            finalHeaders = { ...animetsuHeaders, Referer: directReferer, Origin: directReferer.replace(/\/$/, '') };
+          }
         }
+
         return {
           ...(meta || {}),
-          server,
+          server: srv,
           stream_url: finalStreamUrl,
-          headers: animetsuHeaders,
+          headers: finalHeaders,
           subtitles: meta?.subtitles || meta?.tracks || meta?.captions || [],
         };
       };
 
-      if (server === 'bee') {
-        const res = await buildDirectResult('zoko', 'zoko');
-        return NextResponse.json(res, { headers: { 'Access-Control-Allow-Origin': '*' } });
-      }
-
-      if (server === 'kite') {
-        const res = await buildDirectResult('anipmbeta', 'anipmbeta');
-        return NextResponse.json(res, { headers: { 'Access-Control-Allow-Origin': '*' } });
-      }
-
-      if (server === 'ree') {
-        const res = await buildDirectResult('reanime', 'reanime');
-        return NextResponse.json(res, { headers: { 'Access-Control-Allow-Origin': '*' } });
-      }
-
-      if (server === 'wave') {
-        const meta = await fetchAnimetsuJson(`watch/aniwaves/${encodeURIComponent(anilistId)}/${audio}/aniwaves-${ep}`, 10000);
-        const streams = Array.isArray(meta?.streams) ? meta.streams : [];
-        const hlsStream = streams.find((s: any) => (s.type === 'hls' || String(s.url || '').includes('.m3u8')) && (s.proxied_url || s.url));
-        const embedStream = streams.find((s: any) => s.type === 'embed' && s.url);
-        if (hlsStream) {
-          const rawUrl = hlsStream.proxied_url || hlsStream.url;
-          const finalUrl = rawUrl.startsWith('/') ? `https://api.animetsu.site${rawUrl}` : rawUrl;
-          return NextResponse.json({
-            ...meta,
-            server,
-            stream_url: finalUrl,
-            headers: animetsuHeaders,
-            subtitles: meta?.subtitles || hlsStream.subtitles || [],
-          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
+      const resolveAnimetsuServer = async (srv: string): Promise<{ status: number; data: any }> => {
+        if (srv === 'bee') {
+          return { status: 200, data: await buildDirectResult(srv, 'zoko', 'zoko') };
         }
-        if (embedStream?.url) {
-          return NextResponse.json({
-            ...meta,
-            server,
-            embeds: [{ url: embedStream.url, name: embedStream.server || 'wave' }],
-          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
+        if (srv === 'kite') {
+          return { status: 200, data: await buildDirectResult(srv, 'anipmbeta', 'anipmbeta') };
         }
-        return NextResponse.json({ error: 'No wave stream found' }, { status: 404 });
-      }
-
-      if (server === 'cloud') {
-        const flixTargetUrl = `https://reanime.to/api/flix/${encodeURIComponent(anilistId)}/${ep}`;
-        let flixData: any = null;
-        try {
-          const r = await fetch(flixTargetUrl, {
-            headers: { 'User-Agent': animetsuHeaders['User-Agent'] },
-            signal: AbortSignal.timeout(7000),
-          });
-          if (r.ok) flixData = await r.json();
-        } catch {}
-        if (!flixData?.servers?.length) {
+        if (srv === 'ree') {
+          return { status: 200, data: await buildDirectResult(srv, 'reanime', 'reanime') };
+        }
+        if (srv === 'wave') {
+          const meta = await fetchAnimetsuJson(`watch/aniwaves/${encodeURIComponent(anilistId)}/${audio}/aniwaves-${ep}`, 10000);
+          const streams = Array.isArray(meta?.streams) ? meta.streams : [];
+          const hlsStream = streams.find((s: any) => (s.type === 'hls' || String(s.url || '').includes('.m3u8')) && (s.proxied_url || s.url));
+          const embedStream = streams.find((s: any) => s.type === 'embed' && s.url);
+          if (hlsStream) {
+            const rawUrl = hlsStream.proxied_url || hlsStream.url;
+            const finalUrl = rawUrl.startsWith('/') ? `https://api.animetsu.site${rawUrl}` : rawUrl;
+            return {
+              status: 200,
+              data: {
+                ...meta,
+                server: srv,
+                stream_url: finalUrl,
+                headers: animetsuHeaders,
+                subtitles: meta?.subtitles || hlsStream.subtitles || [],
+              },
+            };
+          }
+          if (embedStream?.url) {
+            return {
+              status: 200,
+              data: {
+                ...meta,
+                server: srv,
+                embeds: [{ url: embedStream.url, name: embedStream.server || 'wave' }],
+              },
+            };
+          }
+          return { status: 404, data: { error: 'No wave stream found' } };
+        }
+        if (srv === 'cloud') {
+          const flixTargetUrl = `https://reanime.to/api/flix/${encodeURIComponent(anilistId)}/${ep}`;
+          let flixData: any = null;
           try {
-            const r = await fetch(`https://anivexa-proxy.apiplay.workers.dev/?url=${encodeURIComponent(flixTargetUrl)}`, {
+            const r = await fetch(flixTargetUrl, {
+              headers: { 'User-Agent': animetsuHeaders['User-Agent'] },
               signal: AbortSignal.timeout(7000),
             });
             if (r.ok) flixData = await r.json();
           } catch {}
+          if (!flixData?.servers?.length) {
+            try {
+              const r = await fetch(`https://anivexa-proxy.apiplay.workers.dev/?url=${encodeURIComponent(flixTargetUrl)}`, {
+                signal: AbortSignal.timeout(7000),
+              });
+              if (r.ok) flixData = await r.json();
+            } catch {}
+          }
+          const flixServers = Array.isArray(flixData?.servers) ? flixData.servers : [];
+          const matchedFlixServer =
+            flixServers.find((s: any) => s?.dataType === audio && (s?.dataLink || s?.embed || s?.url)) ||
+            flixServers.find((s: any) => s?.dataLink || s?.embed || s?.url);
+          const embedUrl =
+            matchedFlixServer?.dataLink ||
+            matchedFlixServer?.embed ||
+            matchedFlixServer?.url ||
+            flixData?.embed;
+          if (embedUrl) {
+            return {
+              status: 200,
+              data: {
+                server: srv,
+                embeds: [{ url: embedUrl, name: 'cloud' }],
+              },
+            };
+          }
+          const meta = await fetchAnimetsuJson(`watch/reanime/${encodeURIComponent(anilistId)}/${audio}/reanime-${ep}`, 6000);
+          const fallbackEmbed = meta?.streams?.[0]?.embed || meta?.embeds?.[0]?.url;
+          if (fallbackEmbed) {
+            return {
+              status: 200,
+              data: {
+                server: srv,
+                embeds: [{ url: fallbackEmbed, name: 'cloud' }],
+              },
+            };
+          }
+          return { status: 404, data: { error: 'No cloud embed found' } };
         }
-        const embedUrl = flixData?.servers?.[0]?.embed || flixData?.servers?.[0]?.url || flixData?.embed;
-        if (embedUrl) {
-          return NextResponse.json({
-            server,
-            embeds: [{ url: embedUrl, name: 'cloud' }],
-          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
+        return { status: 400, data: { error: 'Unknown server' } };
+      };
+
+      if (endpoint === 'check-servers') {
+        const allServers = ['bee', 'kite', 'ree', 'wave', 'cloud'] as const;
+        const checks = await Promise.allSettled(
+          allServers.map(async (srv) => {
+            const resolved = await resolveAnimetsuServer(srv);
+            if (resolved.status !== 200 || !resolved.data) return { srv, ok: false };
+            if (Array.isArray(resolved.data.embeds) && resolved.data.embeds.length > 0 && resolved.data.embeds[0]?.url) {
+              return { srv, ok: true };
+            }
+            const targetUrl = resolved.data.stream_url;
+            if (!targetUrl) return { srv, ok: false };
+            try {
+              const probeRes = await fetch(targetUrl, {
+                headers: resolved.data.headers || animetsuHeaders,
+                signal: AbortSignal.timeout(4500),
+              });
+              if (!probeRes.ok) return { srv, ok: false };
+              const snippet = (await probeRes.text()).trimStart().slice(0, 120).toLowerCase();
+              const looksLikeErrorHtml = snippet.startsWith('<!doctype') || snippet.startsWith('<html');
+              return { srv, ok: !looksLikeErrorHtml };
+            } catch {
+              return { srv, ok: false };
+            }
+          })
+        );
+
+        const results: Record<string, boolean> = {};
+        const working: string[] = [];
+        for (const c of checks) {
+          if (c.status === 'fulfilled') {
+            results[c.value.srv] = c.value.ok;
+            if (c.value.ok) working.push(c.value.srv);
+          }
         }
-        // Fallback to reanime embed if flix endpoint had no servers
-        const meta = await fetchAnimetsuJson(`watch/reanime/${encodeURIComponent(anilistId)}/${audio}/reanime-${ep}`, 6000);
-        const fallbackEmbed = meta?.streams?.[0]?.embed || meta?.embeds?.[0]?.url;
-        if (fallbackEmbed) {
-          return NextResponse.json({
-            server,
-            embeds: [{ url: fallbackEmbed, name: 'cloud' }],
-          }, { headers: { 'Access-Control-Allow-Origin': '*' } });
-        }
-        return NextResponse.json({ error: 'No cloud embed found' }, { status: 404 });
+        return NextResponse.json({ working, results }, { headers: { 'Access-Control-Allow-Origin': '*' } });
       }
 
-      return NextResponse.json({ error: 'Unknown server' }, { status: 400 });
+      const server = (searchParams.get('server') || 'bee').toLowerCase();
+      const resolved = await resolveAnimetsuServer(server);
+      return NextResponse.json(resolved.data, {
+        status: resolved.status,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
     }
 
     // 2. /episodes/<show_id>?mode=sub|dub

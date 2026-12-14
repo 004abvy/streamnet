@@ -9,7 +9,7 @@ import styles from './Navbar.module.css';
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, googleLogin } = useAuth();
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<any[]>([]);
@@ -52,7 +52,7 @@ export default function Navbar() {
         .then((data) => {
           if (data && data.results) {
             const filtered = data.results
-              .filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv')
+              .filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv' || item.media_type === 'anime')
               .slice(0, 6);
             setSuggestions(filtered);
           } else {
@@ -80,10 +80,17 @@ export default function Navbar() {
   };
 
   const handleSelectSuggestion = (item: any) => {
+    const isAdultContent = Boolean(item.adult || item.isAdult);
+    if (isAdultContent && !user) {
+      googleLogin();
+      return;
+    }
     setShowSearch(false);
     setSuggestions([]);
     setQuery('');
-    if (item.media_type === 'tv') {
+    if (item.media_type === 'anime') {
+      router.push(`/anime/${item.id}`);
+    } else if (item.media_type === 'tv') {
       router.push(`/tv/${item.id}`);
     } else {
       router.push(`/movie/${item.id}`);
@@ -517,9 +524,10 @@ export default function Navbar() {
                 ) : (
                   <>
                     {suggestions.map((item) => {
+                      const isAdultContent = Boolean(item.adult || item.isAdult);
                       const year = (item.release_date || item.first_air_date || '').split('-')[0];
                       const poster = item.poster_path
-                        ? `https://image.tmdb.org/t/p/w92${item.poster_path}`
+                        ? (item.poster_path.startsWith('http') ? item.poster_path : `https://image.tmdb.org/t/p/w92${item.poster_path}`)
                         : 'https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?w=100&auto=format&fit=crop';
 
                       return (
@@ -532,6 +540,7 @@ export default function Navbar() {
                             src={poster}
                             alt={item.title || item.name}
                             className={styles.suggestionPoster}
+                            style={isAdultContent ? { filter: 'blur(8px) brightness(0.5)' } : undefined}
                             onError={(e) => {
                               const target = e.target as HTMLImageElement;
                               target.onerror = null;
@@ -544,8 +553,13 @@ export default function Navbar() {
                             </div>
                             <div className={styles.suggestionMeta}>
                               <span className={styles.suggestionType}>
-                                {item.media_type === 'tv' ? 'TV' : 'Movie'}
+                                {item.media_type === 'anime' ? 'Anime' : item.media_type === 'tv' ? 'TV' : 'Movie'}
                               </span>
+                              {isAdultContent && (
+                                <span style={{ color: '#f87171', fontWeight: 700, fontSize: '11px' }}>
+                                  • 18+{!user ? ' (Google Sign-In)' : ''}
+                                </span>
+                              )}
                               {year && <span>• {year}</span>}
                               {item.vote_average > 0 && (
                                 <span className={styles.suggestionRating}>
