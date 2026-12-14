@@ -12,6 +12,7 @@ import styles from '../../movie/[id]/movieDetails.module.css';
 import { Play, Bookmark, Calendar, ArrowLeft } from 'lucide-react';
 import AdultGate from '../../../components/AdultGate';
 import { useAuth } from '../../../context/AuthContext';
+import { getAboutBackHref } from '../../../utils/navigationHistory';
 
 export default function TVDetailsPage({
   params,
@@ -176,11 +177,7 @@ export default function TVDetailsPage({
   const vipPlayHref = `/watch/servers/${movie.id}?type=tv&season=${resumeSeason}&episode=${resumeEpisode}`;
 
   const handleBack = () => {
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push(isAnime ? '/anime' : '/tv');
-    }
+    router.push(getAboutBackHref(isAnime ? '/anime' : '/tv'));
   };
 
   if (movie?.adult && !authLoading && !user) {

@@ -289,11 +289,8 @@ export default function VideoPlayer({
           <button
             type="button"
             onClick={() => {
-              if (backHref) {
-                router.push(backHref);
-              } else {
-                router.back();
-              }
+              const target = backHref || (type === 'tv' ? `/tv/${tmdbId}` : `/movie/${tmdbId}`);
+              router.replace(target);
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-300 hover:text-white text-xs font-semibold transition-all cursor-pointer shadow-sm shrink-0"
             aria-label="Go back"

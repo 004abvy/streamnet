@@ -958,7 +958,7 @@ function DirectPlayerHubContent({ id }: { id: string }) {
             </button>
             <button
               type="button"
-              onClick={() => router.back()}
+              onClick={() => router.replace(type === 'tv' ? `/tv/${id}` : `/movie/${id}`)}
               className="w-full bg-white/5 hover:bg-white/10 text-neutral-300 py-2.5 sm:py-3 rounded-xl transition-colors text-xs sm:text-sm font-semibold cursor-pointer active:scale-95"
             >
               Go Back
@@ -1046,7 +1046,7 @@ function DirectPlayerHubContent({ id }: { id: string }) {
         {/* Left: Back + Title */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
-            onClick={() => router.push(type === 'tv' ? `/watch/tv/${id}/${season}/${episode}` : `/watch/${id}`)}
+            onClick={() => router.replace(type === 'tv' ? `/tv/${id}` : `/movie/${id}`)}
             className="p-1.5 sm:p-2 rounded-xl bg-white/[0.07] hover:bg-white/15 border border-white/10 text-neutral-300 hover:text-white transition-all cursor-pointer shadow-sm shrink-0 active:scale-95"
             title="Return to Standard Watch Page"
           >

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Playeranime from '../../../components/Playeranime';
 import AdultGate from '../../../components/AdultGate';
 import { useAuth } from '../../../context/AuthContext';
+import { getAboutBackHref } from '../../../utils/navigationHistory';
 
 export default function AnimeWatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -45,13 +46,17 @@ export default function AnimeWatchPage({ params }: { params: Promise<{ id: strin
     );
   }
 
+  const handleBack = () => {
+    router.push(getAboutBackHref('/anime'));
+  };
+
   if (!anilistId || Number.isNaN(anilistId)) {
     return (
       <div className="min-h-screen bg-[#070709] text-white flex flex-col items-center justify-center gap-4">
         <p className="text-neutral-300">Invalid anime ID.</p>
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={handleBack}
           className="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm cursor-pointer"
         >
           Go Back
@@ -61,7 +66,7 @@ export default function AnimeWatchPage({ params }: { params: Promise<{ id: strin
   }
 
   if (media?.isAdult && !user) {
-    return <AdultGate onBack={() => router.back()} />;
+    return <AdultGate onBack={handleBack} />;
   }
 
   const title =
@@ -79,7 +84,7 @@ export default function AnimeWatchPage({ params }: { params: Promise<{ id: strin
       initialEpisode={1}
       posterPath={media?.coverImage?.extraLarge || media?.coverImage?.large}
       backdropPath={media?.bannerImage || media?.coverImage?.extraLarge}
-      onClose={() => router.back()}
+      onClose={handleBack}
     />
   );
 }

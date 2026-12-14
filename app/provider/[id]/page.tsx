@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import PosterGrid from '../../../components/PosterGrid/PosterGrid';
 import Pagination from '../../../components/Pagination/Pagination';
 import styles from './provider.module.css';
+import { getProviderBackHref } from '../../../utils/navigationHistory';
 
 export default function ProviderPage({
   params,
@@ -68,7 +69,7 @@ export default function ProviderPage({
     <main className={styles.main}>
       <div className={styles.container}>
         <div className={styles.header}>
-          <button onClick={() => router.back()} className={styles.backBtn}>
+          <button onClick={() => router.push(getProviderBackHref('/'))} className={styles.backBtn}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M19 12H5M12 19l-7-7 7-7"/>
             </svg>

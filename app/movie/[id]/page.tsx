@@ -12,6 +12,7 @@ import styles from './movieDetails.module.css';
 import { Play, Bookmark, Calendar, Film, ArrowLeft } from 'lucide-react';
 import AdultGate from '../../../components/AdultGate';
 import { useAuth } from '../../../context/AuthContext';
+import { getAboutBackHref } from '../../../utils/navigationHistory';
 
 export default function MovieDetailsPage({
   params,
@@ -178,11 +179,7 @@ export default function MovieDetailsPage({
   const vipPlayHref = `/watch/servers/${movie.id}`;
 
   const handleBack = () => {
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push(isAnime ? '/anime' : '/movies');
-    }
+    router.push(getAboutBackHref(isAnime ? '/anime' : '/movies'));
   };
 
   if (movie?.adult && !authLoading && !user) {
