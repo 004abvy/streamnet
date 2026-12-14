@@ -194,10 +194,10 @@ export default function Playeranime({
   // Source selector (Animetsu + AniWatch servers)
   type AnimeSource = "bee" | "kite" | "ree" | "wave" | "cloud" | "aniwatch";
   const ANIMETSU_SERVERS: { id: AnimeSource; name: string; tip: string }[] = [
-    { id: "bee", name: "bee", tip: "Soft Sub, Multi Quality (Zoko)" },
-    { id: "kite", name: "kite", tip: "Soft Sub, Fast, Multi Quality" },
-    { id: "ree", name: "ree", tip: "Soft Sub, Fast, Multi Quality" },
-    { id: "wave", name: "wave", tip: "Soft & Hard, Multi Audio" },
+    { id: "bee", name: "bee", tip: "Soft Sub, Multi Quality (AniZone)" },
+    { id: "kite", name: "kite", tip: "Mirror / Backup HLS" },
+    { id: "ree", name: "ree", tip: "Fast Multi-Quality HLS (KAA)" },
+    { id: "wave", name: "wave", tip: "Multi Audio & Mirrors (AnimeNoSub)" },
     { id: "cloud", name: "cloud", tip: "Embed Player, Soft Sub, DL" },
     { id: "aniwatch", name: "aniwatch", tip: "AniWatch HD (MP4 / Embed)" },
   ];

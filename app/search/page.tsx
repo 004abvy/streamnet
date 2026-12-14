@@ -104,7 +104,7 @@ function SearchContent() {
     fetch(`/api/search?q=${encodeURIComponent(queryParam)}&page=${pageParam}`)
       .then(res => res.ok ? res.json() : null)
       .then((tmdbData) => {
-        const filtered = tmdbData?.results?.filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv' || item.poster_path) || [];
+        const filtered = tmdbData?.results?.filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv' || item.media_type === 'anime' || item.poster_path) || [];
         setResults(filtered);
         setTotalPages(Math.min(tmdbData?.total_pages || 1, 500));
         setLoading(false);
@@ -132,7 +132,7 @@ function SearchContent() {
         .then(data => {
           if (data && data.results) {
             const filtered = data.results
-              .filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv')
+              .filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv' || item.media_type === 'anime')
               .slice(0, 6);
             setSuggestions(filtered);
             setShowSuggestions(true);
@@ -187,15 +187,18 @@ function SearchContent() {
     router.push(`/search?q=${encodeURIComponent(queryParam)}&page=${newPage}`);
   };
 
+  const isSeriesResult = (item: any) =>
+    item.media_type === 'tv' ||
+    (item.media_type === 'anime' && item.format !== 'MOVIE') ||
+    (!item.media_type && item.name && !item.title);
+
   const filteredResults = results.filter((item) => {
     if (mediaFilter === 'all') return true;
-    const isSeries = item.media_type === 'tv' || item.media_type === 'anime' || (!item.media_type && item.name && !item.title);
+    const isSeries = isSeriesResult(item);
     return mediaFilter === 'series' ? isSeries : !isSeries;
   });
 
-  const seriesCount = results.filter(
-    (item) => item.media_type === 'tv' || item.media_type === 'anime' || (!item.media_type && item.name && !item.title)
-  ).length;
+  const seriesCount = results.filter(isSeriesResult).length;
   const moviesCount = results.length - seriesCount;
 
   return (
@@ -262,7 +265,7 @@ function SearchContent() {
 
               return (
                 <div
-                  key={item.id}
+                  key={`${item.media_type || 'media'}-${item.id}`}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     handleSelectSuggestion(item);

@@ -418,7 +418,7 @@ export function getResumeHref(item: any): string {
 
   // Anime Player layer
   if (isAnime) {
-    const base = isTV ? `/tv/${item.id}` : `/movie/${item.id}`;
+    const base = item.media_type === 'anime' ? `/anime/${item.id}` : isTV ? `/tv/${item.id}` : `/movie/${item.id}`;
     const params = new URLSearchParams();
     params.set('playAnime', 'true');
     if (isTV) {

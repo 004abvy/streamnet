@@ -116,7 +116,7 @@ export default function PosterGrid({ title, movies, gridColumns, square = false,
           return (
             <Link
               href={linkHref}
-              key={movie.id}
+              key={`${movie.media_type || 'media'}-${movie.id}`}
               prefetch={false}
               onClick={(e) => {
                 if (isAdultContent && !user) {

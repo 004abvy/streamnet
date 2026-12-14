@@ -234,7 +234,7 @@ export default function PosterCarousel({ title, movies, viewAllLink, onClear, on
             ((movie?.genres?.some((g: any) => g.id === 16 || g.name === 'Animation') || movie?.genre_ids?.includes(16)) &&
               (movie?.original_language === 'ja' || movie?.origin_country?.includes('JP')));
 
-          const detailsHref = isTV ? `/tv/${movie.id}` : `/movie/${movie.id}`;
+          const detailsHref = movie.media_type === 'anime' ? `/anime/${movie.id}` : isTV ? `/tv/${movie.id}` : `/movie/${movie.id}`;
           const linkHref = isContinue ? getResumeHref(movie) : detailsHref;
 
           const progressPercent = movie.progress || (movie.currentTime && movie.duration ? Math.round((movie.currentTime / movie.duration) * 100) : 0);

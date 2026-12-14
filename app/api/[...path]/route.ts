@@ -95,15 +95,20 @@ const titleMatchesExactWords = (title: string, rawQuery: string) => {
   });
 };
 
-async function fetchAnilistAliases(searchQuery: string) {
+const normalizeTitle = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+async function fetchAnilistAliases(searchQuery: string, page: number = 1) {
   const aliasSet = new Set<string>();
   const exactAliasSet = new Set<string>();
   const matchedMedia: any[] = [];
-  if (!searchQuery.trim()) return { aliasSet, exactAliasSet, matchedMedia };
+  const exactPrimaryIds = new Set<number>();
+  let lastPage = 1;
+  if (!searchQuery.trim()) return { aliasSet, exactAliasSet, matchedMedia, exactPrimaryIds, lastPage };
   try {
     const anilistQuery = `
-      query ($search: String) {
-        Page(page: 1, perPage: 10) {
+      query ($search: String, $page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+          pageInfo { lastPage }
           media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
             id
             title { romaji english native }
@@ -111,7 +116,10 @@ async function fetchAnilistAliases(searchQuery: string) {
             coverImage { extraLarge large }
             bannerImage
             averageScore
+            popularity
             seasonYear
+            startDate { year month day }
+            status
             format
             episodes
             isAdult
@@ -123,32 +131,48 @@ async function fetchAnilistAliases(searchQuery: string) {
     const res = await fetch('https://graphql.anilist.co', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: anilistQuery, variables: { search: searchQuery } }),
-      signal: AbortSignal.timeout(2500),
+      body: JSON.stringify({ query: anilistQuery, variables: { search: searchQuery, page, perPage: 25 } }),
+      signal: AbortSignal.timeout(3500),
     });
-    if (!res.ok) return { aliasSet, exactAliasSet, matchedMedia };
+    if (!res.ok) return { aliasSet, exactAliasSet, matchedMedia, exactPrimaryIds, lastPage };
     const json = await res.json();
-    const list = json?.data?.Page?.media || [];
-    const qLower = searchQuery.trim().toLowerCase();
+    const pageData = json?.data?.Page;
+    lastPage = pageData?.pageInfo?.lastPage || 1;
+    const list = (pageData?.media || []).filter((m: any) => m?.format !== 'MUSIC');
+    const qLower = normalizeTitle(searchQuery);
+
+    const primaryMatched: { media: any; isExactPrimary: boolean; allTitles: string[]; primaryTitles: string[] }[] = [];
+    const synonymMatched: { media: any; isExactPrimary: boolean; allTitles: string[]; primaryTitles: string[] }[] = [];
 
     for (const m of list) {
-      const titles = [
-        m?.title?.romaji,
-        m?.title?.english,
-        m?.title?.native,
-        ...(Array.isArray(m?.synonyms) ? m.synonyms : []),
-      ].filter((t): t is string => typeof t === 'string' && t.trim().length > 0);
+      const primaryTitles = [m?.title?.english, m?.title?.romaji, m?.title?.native]
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0);
+      const synonymTitles: string[] = (Array.isArray(m?.synonyms) ? m.synonyms : [])
+        .filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0);
+      const allTitles = [...primaryTitles, ...synonymTitles];
 
-      if (titles.some((t) => titleMatchesExactWords(t, searchQuery))) {
-        for (const t of titles) aliasSet.add(t.trim().toLowerCase());
-        if (titles.some((t) => t.trim().toLowerCase() === qLower)) {
-          for (const t of titles) exactAliasSet.add(t.trim().toLowerCase());
-        }
-        matchedMedia.push(m);
+      const hasPrimaryMatch = primaryTitles.some((t: string) => titleMatchesExactWords(t, searchQuery));
+      const hasSynonymMatch = synonymTitles.some((t: string) => titleMatchesExactWords(t, searchQuery));
+      const isExactPrimary = primaryTitles.some((t: string) => normalizeTitle(t) === qLower);
+
+      if (hasPrimaryMatch) {
+        primaryMatched.push({ media: m, isExactPrimary, allTitles, primaryTitles });
+      } else if (hasSynonymMatch && (m?.popularity || 0) >= 5000) {
+        synonymMatched.push({ media: m, isExactPrimary: false, allTitles, primaryTitles });
       }
     }
+
+    const chosen = primaryMatched.length > 0 ? primaryMatched : synonymMatched;
+    for (const entry of chosen) {
+      for (const t of entry.allTitles) aliasSet.add(t.trim().toLowerCase());
+      if (entry.isExactPrimary) {
+        exactPrimaryIds.add(entry.media.id);
+        for (const t of entry.primaryTitles) exactAliasSet.add(t.trim().toLowerCase());
+      }
+      matchedMedia.push(entry.media);
+    }
   } catch {}
-  return { aliasSet, exactAliasSet, matchedMedia };
+  return { aliasSet, exactAliasSet, matchedMedia, exactPrimaryIds, lastPage };
 }
 
 async function enrichUntaggedJapaneseAnime(data: any) {
@@ -585,133 +609,159 @@ export async function GET(
 
     // 12. /api/search
     if (pathStr === 'search') {
-      let query = searchParams.get('q');
-      const page = searchParams.get('page') || '1';
+      const query = searchParams.get('q');
+      const pageNum = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+      const page = String(pageNum);
       if (!query) return NextResponse.json({ results: [], total_pages: 0, total_results: 0 });
 
-      const isAnilistMatchedItem = (item: any, aliasSet: Set<string>) =>
-        getCandidateTitles(item).some((t) => aliasSet.has(t.trim().toLowerCase()));
+      // Japanese animated TMDB entries are excluded so anime results come strictly from AniList
+      // (preventing non-AniList TMDB fan/arc entries like "Black Clover: Spade Kingdom Raid Arc").
+      const isTmdbJapaneseAnime = (item: any) =>
+        item?.original_language === 'ja' &&
+        Array.isArray(item?.genre_ids) &&
+        item.genre_ids.includes(16);
 
-      const keepSearchResult = (item: any, aliasSet: Set<string>) =>
-        !item?.adult ||
-        (Array.isArray(item?.genre_ids) && item.genre_ids.includes(16)) ||
-        isAnilistMatchedItem(item, aliasSet);
-
-      const withInferredAnimeGenre = (item: any, aliasSet: Set<string>) => {
-        if (isAnilistMatchedItem(item, aliasSet) && (!Array.isArray(item?.genre_ids) || !item.genre_ids.includes(16))) {
-          return { ...item, genre_ids: [...(Array.isArray(item?.genre_ids) ? item.genre_ids : []), 16] };
-        }
-        return item;
-      };
-
-      const matchesExactWords = (item: any, rawQuery: string, aliasSet: Set<string>) => {
-        const titles = getCandidateTitles(item);
-        return titles.some(
-          (title) =>
-            titleMatchesExactWords(title, rawQuery) ||
-            aliasSet.has(title.trim().toLowerCase())
-        );
-      };
-
-      const isExactTitleMatch = (item: any, rawQuery: string, exactAliasSet: Set<string>) => {
-        const q = rawQuery.trim().toLowerCase();
-        return getCandidateTitles(item).some((t) => {
-          const lower = t.trim().toLowerCase();
-          return lower === q || exactAliasSet.has(lower);
-        });
-      };
-
-      const buildAnilistOnlyResults = (existingItems: any[], matchedMedia: any[]) => {
-        const existingTitleSet = new Set<string>();
-        for (const item of existingItems) {
-          for (const t of getCandidateTitles(item)) {
-            existingTitleSet.add(t.trim().toLowerCase());
+      const mergeAndFilterSearchResults = (
+        rawTmdbItems: any[],
+        anilistData: { exactPrimaryIds: Set<number>; matchedMedia: any[] },
+        rawQuery: string,
+        filterYear?: string
+      ) => {
+        const tmdbAnimePosterMap = new Map<string, any>();
+        for (const item of rawTmdbItems) {
+          if (!isTmdbJapaneseAnime(item)) continue;
+          const kind = item.media_type === 'movie' ? 'movie' : 'tv';
+          for (const t of [item.title, item.name]) {
+            if (typeof t === 'string' && t.trim()) {
+              tmdbAnimePosterMap.set(`${kind}:${normalizeTitle(t)}`, item);
+            }
           }
         }
-        return matchedMedia
+
+        const tmdbFiltered = rawTmdbItems.filter((item: any) => {
+          if (item?.media_type === 'person') return false;
+          if (isTmdbJapaneseAnime(item)) return false;
+          if (item?.adult && !(Array.isArray(item?.genre_ids) && item.genre_ids.includes(16))) return false;
+          return getCandidateTitles(item).some((title) => titleMatchesExactWords(title, rawQuery));
+        });
+
+        const existingAnimatedTitles = new Set<string>();
+        for (const item of tmdbFiltered) {
+          if (Array.isArray(item?.genre_ids) && item.genre_ids.includes(16)) {
+            for (const t of getCandidateTitles(item)) existingAnimatedTitles.add(normalizeTitle(t));
+          }
+        }
+
+        const anilistResults = anilistData.matchedMedia
           .filter((m) => {
+            if (filterYear) {
+              const y = m?.startDate?.year || m?.seasonYear;
+              if (y && String(y) !== filterYear) return false;
+            }
             const titles = [m?.title?.romaji, m?.title?.english, m?.title?.native]
               .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-              .map((t) => t.trim().toLowerCase());
-            return !titles.some((t) => existingTitleSet.has(t));
+              .map((t) => normalizeTitle(t));
+            return !titles.some((t) => existingAnimatedTitles.has(t));
           })
           .map((m) => {
             const displayTitle = m?.title?.english || m?.title?.romaji || m?.title?.native || 'Anime';
+            const lookupKind = m?.format === 'MOVIE' ? 'movie' : 'tv';
+            let tmdbPoster: string | null = null;
+            let tmdbBackdrop: string | null = null;
+            for (const t of [m?.title?.english, m?.title?.romaji]) {
+              if (!t) continue;
+              const match = tmdbAnimePosterMap.get(`${lookupKind}:${normalizeTitle(t)}`);
+              if (match?.poster_path) {
+                tmdbPoster = match.poster_path;
+                tmdbBackdrop = match.backdrop_path || null;
+                break;
+              }
+            }
+            const y = m?.startDate?.year || m?.seasonYear;
+            const mo = String(m?.startDate?.month || 1).padStart(2, '0');
+            const da = String(m?.startDate?.day || 1).padStart(2, '0');
+            const aniPop = Number(m?.popularity || 0);
+            const normPop = Math.min(120, Math.pow(aniPop / 10000, 0.72) * 5);
+
             return {
               id: m.id,
               anilistId: m.id,
               media_type: 'anime',
+              format: m.format,
               title: displayTitle,
               name: displayTitle,
               original_name: m?.title?.native || m?.title?.romaji || displayTitle,
-              poster_path: m?.coverImage?.extraLarge || m?.coverImage?.large || null,
-              backdrop_path: m?.bannerImage || m?.coverImage?.extraLarge || null,
+              poster_path: tmdbPoster || m?.coverImage?.extraLarge || m?.coverImage?.large || null,
+              backdrop_path: tmdbBackdrop || m?.bannerImage || m?.coverImage?.extraLarge || null,
               vote_average: m?.averageScore ? m.averageScore / 10 : 0,
-              first_air_date: m?.seasonYear ? `${m.seasonYear}-01-01` : '',
+              first_air_date: y ? `${y}-${mo}-${da}` : '',
+              status: m?.status === 'NOT_YET_RELEASED' ? 'Upcoming' : undefined,
               genre_ids: [16],
               original_language: 'ja',
-              popularity: m?.averageScore || 50,
+              popularity: normPop,
               adult: Boolean(m?.isAdult),
             };
           });
+
+        const qLower = normalizeTitle(rawQuery);
+        const isExactTitleMatch = (item: any) => {
+          if (item.media_type === 'anime') {
+            return anilistData.exactPrimaryIds.has(item.id);
+          }
+          if ((item.popularity || 0) < 2) return false;
+          return getCandidateTitles(item).some((t) => normalizeTitle(t) === qLower);
+        };
+
+        const combined = [...tmdbFiltered, ...anilistResults].sort((a: any, b: any) => {
+          const exactDiff = Number(isExactTitleMatch(b)) - Number(isExactTitleMatch(a));
+          if (exactDiff !== 0) return exactDiff;
+          return (b.popularity || 0) - (a.popularity || 0);
+        });
+
+        return { combined, tmdbFilteredCount: tmdbFiltered.length };
       };
 
       const yearMatch = query.match(/\b(19\d{2}|20\d{2})\b/);
       if (yearMatch) {
         const year = yearMatch[1];
         const cleanQuery = query.replace(yearMatch[0], '').trim() || query;
-        
+
         // If year is provided, split search into movie and tv since multi doesn't support year
-        const [movieData, tvData, { aliasSet, exactAliasSet, matchedMedia }] = await Promise.all([
+        const [movieData, tvData, anilistData] = await Promise.all([
           fetchFromTMDB('/search/movie', { query: cleanQuery, primary_release_year: year, page, language: 'en-US', include_adult: true }).catch(() => ({ results: [] })),
           fetchFromTMDB('/search/tv', { query: cleanQuery, first_air_date_year: year, page, language: 'en-US', include_adult: true }).catch(() => ({ results: [] })),
-          fetchAnilistAliases(cleanQuery),
+          fetchAnilistAliases(cleanQuery, pageNum),
         ]);
 
-        const tmdbFiltered = [
+        const rawTmdb = [
           ...(movieData.results || []).map((m: any) => ({ ...m, media_type: 'movie' })),
-          ...(tvData.results || []).map((t: any) => ({ ...t, media_type: 'tv' }))
-        ]
-          .filter((item) => keepSearchResult(item, aliasSet) && matchesExactWords(item, cleanQuery, aliasSet))
-          .map((item) => withInferredAnimeGenre(item, aliasSet));
-
-        const anilistExtras = Number(page) === 1 ? buildAnilistOnlyResults(tmdbFiltered, matchedMedia) : [];
-        const combinedResults = [...tmdbFiltered, ...anilistExtras].sort((a, b) => {
-          const exactDiff = Number(isExactTitleMatch(b, cleanQuery, exactAliasSet)) - Number(isExactTitleMatch(a, cleanQuery, exactAliasSet));
-          if (exactDiff !== 0) return exactDiff;
-          return (b.popularity || 0) - (a.popularity || 0);
-        });
+          ...(tvData.results || []).map((t: any) => ({ ...t, media_type: 'tv' })),
+        ];
+        const { combined, tmdbFilteredCount } = mergeAndFilterSearchResults(rawTmdb, anilistData, cleanQuery, year);
+        const tmdbTotalPages = Math.max(movieData.total_pages || 1, tvData.total_pages || 1);
 
         return NextResponse.json({
-          results: combinedResults,
-          total_pages: Math.max(movieData.total_pages || 1, tvData.total_pages || 1),
-          total_results: combinedResults.length
+          results: combined,
+          total_pages: tmdbFilteredCount > 0 ? Math.max(tmdbTotalPages, anilistData.lastPage) : anilistData.lastPage,
+          total_results: combined.length
         });
       }
 
-      const [data, { aliasSet, exactAliasSet, matchedMedia }] = await Promise.all([
+      const [data, anilistData] = await Promise.all([
         fetchFromTMDB('/search/multi', {
           query,
           page,
           language: 'en-US',
           include_adult: true
         }),
-        fetchAnilistAliases(query),
+        fetchAnilistAliases(query, pageNum),
       ]);
-      const tmdbFiltered = (data.results || [])
-        .filter((item: any) => keepSearchResult(item, aliasSet) && matchesExactWords(item, query, aliasSet))
-        .map((item: any) => withInferredAnimeGenre(item, aliasSet));
-
-      const anilistExtras = Number(page) === 1 ? buildAnilistOnlyResults(tmdbFiltered, matchedMedia) : [];
-      const filteredResults = [...tmdbFiltered, ...anilistExtras].sort((a: any, b: any) => {
-        const exactDiff = Number(isExactTitleMatch(b, query, exactAliasSet)) - Number(isExactTitleMatch(a, query, exactAliasSet));
-        if (exactDiff !== 0) return exactDiff;
-        return (b.popularity || 0) - (a.popularity || 0);
-      });
+      const { combined, tmdbFilteredCount } = mergeAndFilterSearchResults(data.results || [], anilistData, query);
       return NextResponse.json({
         ...data,
-        results: filteredResults,
-        total_results: filteredResults.length
+        results: combined,
+        total_pages: tmdbFilteredCount > 0 ? Math.max(data.total_pages || 1, anilistData.lastPage) : anilistData.lastPage,
+        total_results: combined.length
       });
     }
 
