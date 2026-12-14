@@ -2,11 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Zap, Film, Globe, Sparkles, X, HelpCircle, AlertTriangle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Zap, Film, Sparkles, X, HelpCircle, AlertTriangle, RefreshCw } from 'lucide-react';
 import vpStyles from './VideoPlayer.module.css';
 import { SERVERS } from '../../utils/servers';
 import HlsPlayer from '../HlsPlayer';
-import RivePlayer from '../RivePlayer';
 import { clearMediaSession, suppressMediaSession } from '../../utils/mediaSessionManager';
 import { updateWatchProgress } from '../../utils/userStorage';
 
@@ -293,11 +292,6 @@ export default function VideoPlayer({
     setAutoFallbackNotice(null);
   };
 
-  const handleSelectRive = () => {
-    changeServer('rivestream');
-    setAutoFallbackNotice(null);
-  };
-
   // Auto-fallback if direct stream has invalid duration
   const handleInvalidDuration = (durationSec: number) => {
     console.warn(`Direct stream duration (${durationSec}s) is invalid for ${title}. Auto-switching to Server 2 embed.`);
@@ -367,6 +361,25 @@ export default function VideoPlayer({
             Hindi
           </button>
         </div>
+      </div>
+
+      {/* Top-Left Back Button */}
+      <div className="w-full max-w-[88rem] flex items-center justify-start">
+        <button
+          type="button"
+          onClick={() => {
+            if (backHref) {
+              router.push(backHref);
+            } else {
+              router.back();
+            }
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-300 hover:text-white text-xs font-semibold transition-all cursor-pointer shadow-sm shrink-0"
+          aria-label="Go back"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back</span>
+        </button>
       </div>
 
       {/* Auto-Fallback Subtle Toast */}
@@ -455,14 +468,6 @@ export default function VideoPlayer({
                 onInvalidDuration={handleInvalidDuration}
               />
             </div>
-          ) : activeServer === 'rivestream' ? (
-            <RivePlayer
-              key={`rive_s${season || 1}_e${episode || 1}`}
-              tmdbId={tmdbId}
-              type={type}
-              season={season}
-              episode={episode}
-            />
           ) : (
             <div className="w-full h-[64vw] max-h-[420px] min-h-[250px] sm:h-[56vw] sm:max-h-[520px] md:h-[650px] md:max-h-[80vh] md:min-h-[540px] lg:h-[720px] xl:h-[780px] relative overflow-hidden bg-black">
               <iframe
@@ -513,20 +518,6 @@ export default function VideoPlayer({
           >
             <Film className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${activeServer === 'screenscape' ? 'text-neutral-950' : 'text-neutral-400'}`} strokeWidth={2.2} />
             <span>Server 2</span>
-          </button>
-
-          {/* Server 3 (RiveStream) */}
-          <button
-            onClick={handleSelectRive}
-            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition-all duration-200 cursor-pointer shrink-0 ${
-              activeServer === 'rivestream'
-                ? 'bg-white text-neutral-950 shadow-[0_2px_12px_rgba(255,255,255,0.3)] scale-[1.02]'
-                : 'text-neutral-400 hover:text-white hover:bg-white/[0.08]'
-            }`}
-            title="Server 3"
-          >
-            <Globe className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${activeServer === 'rivestream' ? 'text-neutral-950' : 'text-neutral-400'}`} strokeWidth={2.2} />
-            <span>Server 3</span>
           </button>
 
           {/* VIP Server Access Button */}
@@ -694,21 +685,6 @@ export default function VideoPlayer({
                 <span className="flex items-center gap-2">
                   <Film className="w-4 h-4 text-violet-400" />
                   <span>Try Server 2 (ScreenScape)</span>
-                </span>
-                <span className="text-[11px] text-neutral-400 group-hover:text-white">Switch →</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  changeServer('rivestream');
-                  setShowWrongMovieModal(false);
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 hover:border-white/25 text-white text-xs sm:text-sm font-semibold flex items-center justify-between transition-all cursor-pointer group"
-              >
-                <span className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-sky-400" />
-                  <span>Try Server 3 (RiveStream)</span>
                 </span>
                 <span className="text-[11px] text-neutral-400 group-hover:text-white">Switch →</span>
               </button>
