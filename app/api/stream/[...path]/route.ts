@@ -192,16 +192,20 @@ export async function GET(
       let response: Response | null = null;
       let lastErr: any = null;
 
-      // 1. Direct Fetch from serverless Node with fast timeout
+      // 1. Direct Fetch from serverless Node (clear header timeout once connected so MP4 streams aren't aborted mid-body)
+      const directController = new AbortController();
+      const directTimer = setTimeout(() => directController.abort(), 8000);
       try {
         const directCandidate = await fetch(decodedUrl, {
           cache: 'no-store',
           headers: proxyFetchHeaders,
-          signal: AbortSignal.timeout(8000),
+          signal: directController.signal,
         });
         response = directCandidate;
       } catch (err: any) {
         lastErr = err;
+      } finally {
+        clearTimeout(directTimer);
       }
 
       // If unwrapped URL failed or returned 5xx and we had a wrapped valhalla URL, test original rawUrl
@@ -260,6 +264,24 @@ export async function GET(
 
       const contentType = response.headers.get('content-type') || '';
       const isActuallyManifest = !isExplicitMp4 && (isManifest || contentType.toLowerCase().includes('mpegurl') || decodedUrl.includes('playlist'));
+
+      if ((isExplicitMp4 || contentType.toLowerCase().includes('video/mp4')) && !isActuallyManifest && response.body) {
+        const mp4Headers: Record<string, string> = {
+          'Content-Type': contentType || 'video/mp4',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': 'Content-Range, Accept-Ranges, Content-Length',
+          'Accept-Ranges': response.headers.get('accept-ranges') || 'bytes',
+        };
+        const upstreamLen = response.headers.get('content-length');
+        if (upstreamLen) mp4Headers['Content-Length'] = upstreamLen;
+        const upstreamRange = response.headers.get('content-range');
+        if (upstreamRange) mp4Headers['Content-Range'] = upstreamRange;
+
+        return new NextResponse(response.body, {
+          status: response.status,
+          headers: mp4Headers,
+        });
+      }
 
       let arrayBuffer: ArrayBuffer;
       if (isActuallyManifest) {

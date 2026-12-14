@@ -190,20 +190,21 @@ export default function Playeranime({
   const [streamDuration, setStreamDuration] = useState<number | null>(null);
   const [isMismatchDismissed, setIsMismatchDismissed] = useState<boolean>(false);
 
-  // Source selector (Animetsu servers)
-  type AnimeSource = "bee" | "kite" | "ree" | "wave" | "cloud";
+  // Source selector (Animetsu + AniWatch servers)
+  type AnimeSource = "bee" | "kite" | "ree" | "wave" | "cloud" | "aniwatch";
   const ANIMETSU_SERVERS: { id: AnimeSource; name: string; tip: string }[] = [
     { id: "bee", name: "bee", tip: "Soft Sub, Multi Quality (Zoko)" },
     { id: "kite", name: "kite", tip: "Soft Sub, Fast, Multi Quality" },
     { id: "ree", name: "ree", tip: "Soft Sub, Fast, Multi Quality" },
     { id: "wave", name: "wave", tip: "Soft & Hard, Multi Audio" },
     { id: "cloud", name: "cloud", tip: "Embed Player, Soft Sub, DL" },
+    { id: "aniwatch", name: "aniwatch", tip: "AniWatch HD (MP4 / Embed)" },
   ];
   const isValidAnimetsuSource = (val: string | null | undefined): val is AnimeSource =>
-    val === "bee" || val === "kite" || val === "ree" || val === "wave" || val === "cloud";
+    val === "bee" || val === "kite" || val === "ree" || val === "wave" || val === "cloud" || val === "aniwatch";
 
   const [activeSource, setActiveSource] = useState<AnimeSource>("bee");
-  const [availableServers, setAvailableServers] = useState<AnimeSource[]>(["bee", "kite", "ree", "wave", "cloud"]);
+  const [availableServers, setAvailableServers] = useState<AnimeSource[]>(["bee", "kite", "ree", "wave", "cloud", "aniwatch"]);
   const [checkingServers, setCheckingServers] = useState<boolean>(false);
   const [isServerMenuOpen, setIsServerMenuOpen] = useState<boolean>(false);
   const [activeHianimeServer, setActiveHianimeServer] = useState<string>("hd-1");
@@ -575,7 +576,7 @@ export default function Playeranime({
   useEffect(() => {
     if (!anilistId) return;
     const abortController = new AbortController();
-    setAvailableServers(["bee", "kite", "ree", "wave", "cloud"]);
+    setAvailableServers(["bee", "kite", "ree", "wave", "cloud", "aniwatch"]);
     setCheckingServers(true);
 
     let epForCheck = currentEpisode;
@@ -594,7 +595,7 @@ export default function Playeranime({
     }
 
     fetch(
-      `/api/anime-api/check-servers?anilistId=${encodeURIComponent(String(anilistId))}&ep=${encodeURIComponent(String(epForCheck))}&audio=${encodeURIComponent(audioType)}`,
+      `/api/anime-api/check-servers?anilistId=${encodeURIComponent(String(anilistId))}&ep=${encodeURIComponent(String(epForCheck))}&audio=${encodeURIComponent(audioType)}&title=${encodeURIComponent(animeTitle)}&season=${encodeURIComponent(String(currentSeason))}`,
       { signal: abortController.signal }
     )
       .then((res) => (res.ok ? res.json() : null))
@@ -737,7 +738,7 @@ export default function Playeranime({
         if (targetAnilistId) {
           try {
             const animetsuRes = await fetch(
-              `/api/anime-api/animetsu?server=${encodeURIComponent(activeSource)}&anilistId=${encodeURIComponent(String(targetAnilistId))}&ep=${encodeURIComponent(String(targetEpForAnimetsu))}&audio=${encodeURIComponent(audioType)}`,
+              `/api/anime-api/animetsu?server=${encodeURIComponent(activeSource)}&anilistId=${encodeURIComponent(String(targetAnilistId))}&ep=${encodeURIComponent(String(targetEpForAnimetsu))}&audio=${encodeURIComponent(audioType)}&title=${encodeURIComponent(animeTitle)}&season=${encodeURIComponent(String(currentSeason))}`,
               { signal: abortController.signal }
             );
             if (animetsuRes.ok) {
@@ -930,7 +931,8 @@ export default function Playeranime({
         }
 
         // 7. Subtitle Fallback: If no native English subtitles were found from stream data, query subtitle search API
-        if (nativeSubs.length === 0 && animeTitle) {
+        // Skip for aniwatch since its MP4 streams already have hardcoded/burned-in English subtitles.
+        if (nativeSubs.length === 0 && animeTitle && activeSource !== "aniwatch") {
           try {
             const cleanQuery = animeTitle.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
             const subApiRes = await fetch(
@@ -951,7 +953,7 @@ export default function Playeranime({
                     label: s.label || "English",
                     kind: "subtitles",
                     language: "en",
-                    default: s.isDefault ?? true,
+                    default: nativeSubs.length === 0 && (s.isDefault ?? true),
                     type: s.format === "srt" ? "srt" : "vtt",
                   });
                 }
@@ -997,7 +999,11 @@ export default function Playeranime({
             "https://megaplay.buzz/";
           const headers: Record<string, string> = {};
           if (referer) headers["Referer"] = referer;
-          const proxiedUrl = `/api/stream/proxy.m3u8?url=${encodeURIComponent(
+          const isDirectMp4 =
+            directHls.toLowerCase().includes(".mp4") &&
+            !directHls.toLowerCase().includes(".m3u8");
+          const proxyEndpoint = isDirectMp4 ? "proxy.mp4" : "proxy.m3u8";
+          const proxiedUrl = `/api/stream/${proxyEndpoint}?url=${encodeURIComponent(
             directHls
           )}&headers=${encodeURIComponent(JSON.stringify(headers))}`;
 

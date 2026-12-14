@@ -275,15 +275,17 @@ export async function GET(
       return NextResponse.json({ error: 'Failed to fetch stream' }, { status: 500 });
     }
 
-    // 1e. /animetsu?server=bee|kite|ree|wave|cloud&anilistId=...&ep=...&audio=sub|dub
-    // 1e-check. /check-servers?anilistId=...&ep=...&audio=sub|dub
+    // 1e. /animetsu?server=bee|kite|ree|wave|cloud|aniwatch&anilistId=...&ep=...&audio=sub|dub
+    // 1e-check. /check-servers?anilistId=...&ep=...&audio=sub|dub&title=...&season=...
     if (endpoint === 'animetsu' || endpoint === 'check-servers') {
       const anilistId = searchParams.get('anilistId') || '';
       const ep = searchParams.get('ep') || '1';
+      const season = Math.max(1, parseInt(searchParams.get('season') || '1', 10) || 1);
+      const animeTitleParam = searchParams.get('title') || '';
       const audio = searchParams.get('audio') === 'dub' ? 'dub' : 'sub';
 
-      if (!anilistId) {
-        return NextResponse.json({ error: 'Missing anilistId' }, { status: 400 });
+      if (!anilistId && !animeTitleParam) {
+        return NextResponse.json({ error: 'Missing anilistId or title' }, { status: 400 });
       }
 
       const animetsuHeaders = {
@@ -429,11 +431,159 @@ export async function GET(
           }
           return { status: 404, data: { error: 'No cloud embed found' } };
         }
+        if (srv === 'aniwatch') {
+          let titleForAniwatch = animeTitleParam;
+          if (!titleForAniwatch && anilistId) {
+            try {
+              const aniRes = await fetch('https://graphql.anilist.co', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  query: 'query ($id: Int) { Media(id: $id, type: ANIME) { title { english romaji } } }',
+                  variables: { id: Number(anilistId) },
+                }),
+                signal: AbortSignal.timeout(4000),
+              });
+              if (aniRes.ok) {
+                const aniJson = await aniRes.json();
+                const t = aniJson?.data?.Media?.title;
+                titleForAniwatch = t?.english || t?.romaji || '';
+              }
+            } catch {}
+          }
+
+          if (!titleForAniwatch) {
+            return { status: 404, data: { error: 'Missing anime title for aniwatch' } };
+          }
+
+          const toSlug = (s: string) =>
+            s
+              .toLowerCase()
+              .replace(/['’]/g, '')
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '');
+
+          const baseSlug = toSlug(titleForAniwatch);
+          const slugCandidates = season > 1 && !baseSlug.includes(`season-${season}`)
+            ? [`${baseSlug}-season-${season}`, baseSlug]
+            : [baseSlug];
+
+          const directCandidates: string[] = [];
+          for (const slug of slugCandidates) {
+            directCandidates.push(`https://aniwatch.co.at/${slug}-episode-${ep}-english-sub/`);
+            directCandidates.push(`https://aniwatch.co.at/${slug}-episode-${ep}-english-subbed/`);
+          }
+
+          const fetchAniwatchHtml = async (targetUrl: string) => {
+            try {
+              const r = await fetch(targetUrl, {
+                headers: { 'User-Agent': animetsuHeaders['User-Agent'] },
+                signal: AbortSignal.timeout(5000),
+              });
+              if (r.ok) return await r.text();
+            } catch {}
+            return '';
+          };
+
+          const parseServerItems = (html: string) => {
+            const items: { audio: string; server: string; url: string }[] = [];
+            const regex = /data-type="(sub|dub|raw)"\s+data-server-name="([^"]+)"\s+data-hash="([^"]+)"/g;
+            let m: RegExpExecArray | null;
+            while ((m = regex.exec(html)) !== null) {
+              try {
+                const decoded = Buffer.from(m[3], 'base64').toString('utf8').trim();
+                if (decoded.startsWith('http')) {
+                  items.push({ audio: m[1], server: m[2], url: decoded });
+                }
+              } catch {}
+            }
+            return items;
+          };
+
+          let serverItems: { audio: string; server: string; url: string }[] = [];
+          const directPages = await Promise.all(directCandidates.map((u) => fetchAniwatchHtml(u)));
+          for (const html of directPages) {
+            if (!html) continue;
+            const parsed = parseServerItems(html);
+            if (parsed.length > 0) {
+              serverItems = parsed;
+              break;
+            }
+          }
+
+          // Search fallback if direct slug URLs didn't match
+          if (serverItems.length === 0) {
+            const searchHtml = await fetchAniwatchHtml(
+              `https://aniwatch.co.at/?s=${encodeURIComponent(season > 1 ? `${titleForAniwatch} Season ${season}` : titleForAniwatch)}`
+            );
+            if (searchHtml) {
+              const epRegex = new RegExp(`href="(https://aniwatch\\.co\\.at/[^"]*episode-${ep}-[^"]*)"`, 'gi');
+              const epMatches = [...new Set([...searchHtml.matchAll(epRegex)].map((x) => x[1]))].slice(0, 3);
+              for (const epLink of epMatches) {
+                const html = await fetchAniwatchHtml(epLink);
+                const parsed = parseServerItems(html);
+                if (parsed.length > 0) {
+                  serverItems = parsed;
+                  break;
+                }
+              }
+            }
+          }
+
+          if (serverItems.length === 0) {
+            return { status: 404, data: { error: 'No aniwatch stream found' } };
+          }
+
+          const chosen =
+            serverItems.find((s) => s.audio === audio) ||
+            serverItems.find((s) => s.audio === 'sub') ||
+            serverItems[0];
+
+          if (chosen.url.includes('my.1anime.site/play/')) {
+            try {
+              const playerHtml = await fetch(chosen.url, {
+                headers: { 'User-Agent': animetsuHeaders['User-Agent'], Referer: 'https://aniwatch.co.at/' },
+                signal: AbortSignal.timeout(5000),
+              }).then((r) => (r.ok ? r.text() : ''));
+              const srcMatch = playerHtml.match(/<source\s+src="([^"]+)"/i);
+              if (srcMatch?.[1]) {
+                let finalVideoUrl = srcMatch[1];
+                try {
+                  const headRes = await fetch(finalVideoUrl, {
+                    method: 'HEAD',
+                    headers: { 'User-Agent': animetsuHeaders['User-Agent'], Referer: chosen.url },
+                    signal: AbortSignal.timeout(4000),
+                  });
+                  if (headRes.ok && headRes.url) {
+                    finalVideoUrl = headRes.url;
+                  }
+                } catch {}
+                return {
+                  status: 200,
+                  data: {
+                    server: srv,
+                    stream_url: finalVideoUrl,
+                    headers: { Referer: chosen.url, 'User-Agent': animetsuHeaders['User-Agent'] },
+                    embeds: [{ url: chosen.url, name: chosen.server || 'aniwatch' }],
+                  },
+                };
+              }
+            } catch {}
+          }
+
+          return {
+            status: 200,
+            data: {
+              server: srv,
+              embeds: [{ url: chosen.url, name: chosen.server || 'aniwatch' }],
+            },
+          };
+        }
         return { status: 400, data: { error: 'Unknown server' } };
       };
 
       if (endpoint === 'check-servers') {
-        const allServers = ['bee', 'kite', 'ree', 'wave', 'cloud'] as const;
+        const allServers = ['bee', 'kite', 'ree', 'wave', 'cloud', 'aniwatch'] as const;
         const checks = await Promise.allSettled(
           allServers.map(async (srv) => {
             const resolved = await resolveAnimetsuServer(srv);
