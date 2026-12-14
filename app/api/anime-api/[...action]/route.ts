@@ -489,18 +489,12 @@ export async function GET(
             ? [`${baseSlug}-season-${season}`, baseSlug]
             : [baseSlug];
 
-          const directCandidates: string[] = [];
-          for (const slug of slugCandidates) {
-            directCandidates.push(`https://aniwatch.co.at/${slug}-episode-${ep}-english-sub/`);
-            directCandidates.push(`https://aniwatch.co.at/${slug}-episode-${ep}-english-subbed/`);
-          }
-
           const fetchAniwatchHtml = async (targetUrl: string) => {
             try {
               const r = await fetchWithWorkerFallback(
                 targetUrl,
                 { 'User-Agent': animetsuHeaders['User-Agent'], Referer: 'https://aniwatch.co.at/' },
-                6000
+                4500
               );
               if (r) return await r.text();
             } catch {}
@@ -523,14 +517,21 @@ export async function GET(
           };
 
           let serverItems: { audio: string; server: string; url: string }[] = [];
-          const directPages = await Promise.all(directCandidates.map((u) => fetchAniwatchHtml(u)));
-          for (const html of directPages) {
-            if (!html) continue;
-            const parsed = parseServerItems(html);
-            if (parsed.length > 0) {
-              serverItems = parsed;
-              break;
+          for (const slug of slugCandidates) {
+            const pair = [
+              `https://aniwatch.co.at/${slug}-episode-${ep}-english-sub/`,
+              `https://aniwatch.co.at/${slug}-episode-${ep}-english-subbed/`,
+            ];
+            const pages = await Promise.all(pair.map((u) => fetchAniwatchHtml(u)));
+            for (const html of pages) {
+              if (!html) continue;
+              const parsed = parseServerItems(html);
+              if (parsed.length > 0) {
+                serverItems = parsed;
+                break;
+              }
             }
+            if (serverItems.length > 0) break;
           }
 
           // Search fallback if direct slug URLs didn't match
