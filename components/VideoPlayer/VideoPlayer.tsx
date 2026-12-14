@@ -125,48 +125,6 @@ export default function VideoPlayer({
   };
 
 
-  const handleSelectHindiLanguage = () => {
-    setSelectedLanguage('hi');
-    if (activeServer !== 'screenscape') {
-      changeServer('screenscape');
-      setAutoFallbackNotice('Switched to Server 2 Hindi Dubbed player.');
-    } else {
-      updateWatchProgress({
-        id: tmdbId,
-        title: title || (type === 'tv' ? `Episode S${season} E${episode}` : 'Movie Stream'),
-        media_type: type,
-        season,
-        episode,
-        server: 'screenscape',
-        playerType: 'standard',
-        audioType: 'hi',
-        poster_path: posterPath,
-        backdrop_path: backdropPath,
-      });
-    }
-  };
-
-  const handleSelectEnglishLanguage = () => {
-    setSelectedLanguage('en');
-    if (activeServer !== 'auto-fast') {
-      changeServer('auto-fast');
-      setAutoFallbackNotice(null);
-    } else {
-      updateWatchProgress({
-        id: tmdbId,
-        title: title || (type === 'tv' ? `Episode S${season} E${episode}` : 'Movie Stream'),
-        media_type: type,
-        season,
-        episode,
-        server: 'auto-fast',
-        playerType: 'standard',
-        audioType: 'en',
-        poster_path: posterPath,
-        backdrop_path: backdropPath,
-      });
-    }
-  };
-
   const currentServerObj = SERVERS.find(s => s.id === activeServer);
   const isDirectMode = currentServerObj?.category === 'omss' || currentServerObj?.category === 'direct' || activeServer === 'auto-fast';
 
@@ -326,8 +284,23 @@ export default function VideoPlayer({
 
       {/* Sleek Minimal Responsive Header Bar */}
       <div className="w-full max-w-6xl flex items-center justify-between gap-1.5 sm:gap-3 px-1 py-1">
-        {/* Left: Badge & Title */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+        {/* Left: Back Button, Badge & Title */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (backHref) {
+                router.push(backHref);
+              } else {
+                router.back();
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-300 hover:text-white text-xs font-semibold transition-all cursor-pointer shadow-sm shrink-0"
+            aria-label="Go back"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
           <span className="px-2 sm:px-3 py-0.5 sm:py-1 rounded-lg bg-white/[0.1] text-white font-black text-[10px] sm:text-xs md:text-sm tracking-wider uppercase border border-white/15 shadow-sm shrink-0">
             {type === 'tv' ? `S${season} E${episode}` : 'Movie'}
           </span>
@@ -335,51 +308,6 @@ export default function VideoPlayer({
             {title || (type === 'tv' ? `Episode S${season} E${episode}` : 'Movie Stream')}
           </h1>
         </div>
-
-        {/* Right: Audio Language Switcher (English / Hindi) */}
-        <div className="flex items-center gap-0.5 sm:gap-1 bg-white/[0.06] p-0.5 sm:p-1 rounded-full border border-white/10 backdrop-blur-xl shrink-0 shadow-lg">
-          <button
-            onClick={handleSelectEnglishLanguage}
-            className={`px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs md:text-sm font-bold transition-all cursor-pointer ${
-              selectedLanguage === 'en'
-                ? 'bg-white text-black shadow-[0_2px_10px_rgba(255,255,255,0.25)]'
-                : 'text-neutral-400 hover:text-white'
-            }`}
-            title="English / Default Audio"
-          >
-            English
-          </button>
-          <button
-            onClick={handleSelectHindiLanguage}
-            className={`px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs md:text-sm font-bold transition-all cursor-pointer ${
-              selectedLanguage === 'hi'
-                ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-[0_2px_12px_rgba(139,92,246,0.5)]'
-                : 'text-violet-300/80 hover:text-violet-300'
-            }`}
-            title="Hindi Dubbed Audio"
-          >
-            Hindi
-          </button>
-        </div>
-      </div>
-
-      {/* Top-Left Back Button */}
-      <div className="w-full max-w-[88rem] flex items-center justify-start">
-        <button
-          type="button"
-          onClick={() => {
-            if (backHref) {
-              router.push(backHref);
-            } else {
-              router.back();
-            }
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-300 hover:text-white text-xs font-semibold transition-all cursor-pointer shadow-sm shrink-0"
-          aria-label="Go back"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back</span>
-        </button>
       </div>
 
       {/* Auto-Fallback Subtle Toast */}
