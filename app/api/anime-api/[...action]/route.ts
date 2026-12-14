@@ -294,13 +294,34 @@ export async function GET(
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
       };
 
-      const fetchAnimetsuJson = async (path: string, timeoutMs = 8000) => {
+      const workerBaseUrl = process.env.NEXT_PUBLIC_PROXY_URL || 'https://rapid-shadow-7122.abvy7661.workers.dev';
+
+      const fetchWithWorkerFallback = async (
+        targetUrl: string,
+        headers: Record<string, string>,
+        timeoutMs = 7000
+      ): Promise<Response | null> => {
         try {
-          const r = await fetch(`https://api.animetsu.site/${path}`, {
-            headers: animetsuHeaders,
+          const directRes = await fetch(targetUrl, {
+            headers,
             signal: AbortSignal.timeout(timeoutMs),
           });
-          if (r.ok) return await r.json();
+          if (directRes.ok) return directRes;
+        } catch {}
+        try {
+          const workerUrl = `${workerBaseUrl}?url=${encodeURIComponent(targetUrl)}&headers=${encodeURIComponent(JSON.stringify(headers))}`;
+          const workerRes = await fetch(workerUrl, {
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          if (workerRes.ok) return workerRes;
+        } catch {}
+        return null;
+      };
+
+      const fetchAnimetsuJson = async (path: string, timeoutMs = 8000) => {
+        try {
+          const r = await fetchWithWorkerFallback(`https://api.animetsu.site/${path}`, animetsuHeaders, timeoutMs);
+          if (r) return await r.json();
         } catch {}
         return null;
       };
@@ -476,11 +497,12 @@ export async function GET(
 
           const fetchAniwatchHtml = async (targetUrl: string) => {
             try {
-              const r = await fetch(targetUrl, {
-                headers: { 'User-Agent': animetsuHeaders['User-Agent'] },
-                signal: AbortSignal.timeout(5000),
-              });
-              if (r.ok) return await r.text();
+              const r = await fetchWithWorkerFallback(
+                targetUrl,
+                { 'User-Agent': animetsuHeaders['User-Agent'], Referer: 'https://aniwatch.co.at/' },
+                6000
+              );
+              if (r) return await r.text();
             } catch {}
             return '';
           };
@@ -541,10 +563,12 @@ export async function GET(
 
           if (chosen.url.includes('my.1anime.site/play/')) {
             try {
-              const playerHtml = await fetch(chosen.url, {
-                headers: { 'User-Agent': animetsuHeaders['User-Agent'], Referer: 'https://aniwatch.co.at/' },
-                signal: AbortSignal.timeout(5000),
-              }).then((r) => (r.ok ? r.text() : ''));
+              const playerRes = await fetchWithWorkerFallback(
+                chosen.url,
+                { 'User-Agent': animetsuHeaders['User-Agent'], Referer: 'https://aniwatch.co.at/' },
+                6000
+              );
+              const playerHtml = playerRes ? await playerRes.text() : '';
               const srcMatch = playerHtml.match(/<source\s+src="([^"]+)"/i);
               if (srcMatch?.[1]) {
                 let finalVideoUrl = srcMatch[1];
@@ -594,11 +618,12 @@ export async function GET(
             const targetUrl = resolved.data.stream_url;
             if (!targetUrl) return { srv, ok: false };
             try {
-              const probeRes = await fetch(targetUrl, {
-                headers: resolved.data.headers || animetsuHeaders,
-                signal: AbortSignal.timeout(4500),
-              });
-              if (!probeRes.ok) return { srv, ok: false };
+              const probeRes = await fetchWithWorkerFallback(
+                targetUrl,
+                resolved.data.headers || animetsuHeaders,
+                6000
+              );
+              if (!probeRes) return { srv, ok: false };
               const snippet = (await probeRes.text()).trimStart().slice(0, 120).toLowerCase();
               const looksLikeErrorHtml = snippet.startsWith('<!doctype') || snippet.startsWith('<html');
               return { srv, ok: !looksLikeErrorHtml };
