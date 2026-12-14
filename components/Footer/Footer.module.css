@@ -295,18 +295,23 @@
 }
 
 @media (max-width: 768px) {
+  .footer {
+    padding-bottom: 5.5rem;
+  }
+
   .mainContent {
     flex-direction: column;
-    gap: 3rem;
+    gap: 2rem;
   }
   
   .brandSection, .newsletterSection {
     max-width: 100%;
   }
 
-  .navColumns {
-    width: 100%;
-    justify-content: space-between;
+  .socials,
+  .navColumns,
+  .badges {
+    display: none;
   }
 }
 

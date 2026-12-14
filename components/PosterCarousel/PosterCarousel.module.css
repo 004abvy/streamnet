@@ -308,7 +308,7 @@
   background: #ffffff;
   color: #000000;
   font-weight: 800;
-  font-size: clamp(0.85rem, 1vw, 2rem);
+  font-size: clamp(0.75rem, 0.85vw, 1.5rem);
   padding: clamp(0.15rem, 0.2vw, 0.6rem) clamp(0.4rem, 0.5vw, 1.5rem);
   border-radius: 12px;
   align-self: flex-start;
@@ -318,7 +318,7 @@
 
 .movieTitle {
   color: #ffffff;
-  font-size: clamp(1.2rem, 1.3vw, 3.2rem);
+  font-size: clamp(0.95rem, 1.05vw, 2.2rem);
   font-weight: 700;
   margin: 0;
   white-space: nowrap;
@@ -329,7 +329,7 @@
 
 .year {
   color: #aaaabb;
-  font-size: clamp(1rem, 1.1vw, 2.5rem);
+  font-size: clamp(0.8rem, 0.9vw, 1.8rem);
   font-weight: 500;
   margin: 0;
 }
@@ -400,17 +400,17 @@
     gap: 0.25rem;
   }
   .movieTitle {
-    font-size: 1.05rem;
+    font-size: 0.9rem;
     font-weight: 700;
   }
   .rating {
-    font-size: 0.82rem;
+    font-size: 0.72rem;
     padding: 0.15rem 0.5rem;
     border-radius: 7px;
     margin-bottom: 0.25rem;
   }
   .year {
-    font-size: 0.85rem;
+    font-size: 0.75rem;
   }
   .bookmark, .removeBtn {
     width: 28px;
@@ -461,16 +461,16 @@
   }
 
   .movieTitle {
-    font-size: 0.98rem;
+    font-size: 0.85rem;
   }
 
   .rating {
-    font-size: 0.78rem;
+    font-size: 0.7rem;
     padding: 0.12rem 0.45rem;
   }
 
   .year {
-    font-size: 0.82rem;
+    font-size: 0.72rem;
   }
 }
 
@@ -480,18 +480,18 @@
     gap: 0.18rem;
   }
   .movieTitle {
-    font-size: 0.94rem;
+    font-size: 0.82rem;
     line-height: 1.25;
     font-weight: 700;
   }
   .rating {
-    font-size: 0.75rem;
+    font-size: 0.68rem;
     padding: 0.1rem 0.42rem;
     border-radius: 6px;
     margin-bottom: 0.18rem;
   }
   .year {
-    font-size: 0.78rem;
+    font-size: 0.7rem;
   }
   .bookmark, .removeBtn {
     width: 26px;
@@ -507,14 +507,14 @@
 
 @media (max-width: 360px) {
   .movieTitle {
-    font-size: 0.88rem;
+    font-size: 0.78rem;
   }
   .rating {
-    font-size: 0.72rem;
+    font-size: 0.65rem;
     padding: 0.08rem 0.36rem;
   }
   .year {
-    font-size: 0.75rem;
+    font-size: 0.68rem;
   }
 }
 

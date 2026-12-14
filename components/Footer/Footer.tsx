@@ -92,7 +92,7 @@ export default function Footer() {
             <form className={styles.newsletterForm} onSubmit={(e) => e.preventDefault()}>
               <div className={styles.inputWrapper}>
                 <Mail size={16} className={styles.inputIcon} />
-                <input type="email" placeholder="Enter your email" className={styles.input} required />
+                <input id="footer-newsletter-email" name="email" type="email" placeholder="Enter your email" className={styles.input} required />
                 <button type="submit" className={styles.submitBtn} aria-label="Subscribe">
                   <ChevronRight size={18} />
                 </button>
