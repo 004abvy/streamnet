@@ -1,4 +1,5 @@
 import net from 'net';
+import crypto from 'crypto';
 
 /**
  * Checks whether an IP address is in a private, loopback, link-local,
@@ -254,11 +255,71 @@ const SUSPICIOUS_UA_PATTERNS = [
   /Java\//i,
   /HttpClient/i,
   /libwww-perl/i,
+  /claude/i,
+  /anthropic/i,
+  /gptbot/i,
+  /chatgpt/i,
+  /oai-searchbot/i,
+  /openai/i,
+  /perplexity/i,
+  /cohere-ai/i,
+  /diffbot/i,
+  /firecrawl/i,
+  /jina/i,
+  /apify/i,
+  /brightdata/i,
+  /zenrows/i,
+  /bytespider/i,
+  /ccbot/i,
+  /undici/i,
+  /node-fetch/i,
+  /axios/i,
+  /httpx/i,
+  /httpie/i,
+  /curl/i,
+  /wget/i,
+  /headless/i,
+  /puppeteer/i,
+  /playwright/i,
+  /selenium/i,
 ];
 
 export function isSuspiciousScraper(userAgent: string | null | undefined): boolean {
   if (!userAgent) return false;
   return SUSPICIOUS_UA_PATTERNS.some(regex => regex.test(userAgent));
+}
+
+function getInternalSecret(): string {
+  return (
+    process.env.INTERNAL_API_SECRET ||
+    process.env.TMDB_API_KEY ||
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
+    'streamnet-internal-guard'
+  );
+}
+
+/**
+ * Generates an HMAC-SHA256 token for server-to-server internal API fetches.
+ */
+export function createInternalRequestToken(): string {
+  const bucket = Math.floor(Date.now() / 60000);
+  return crypto.createHmac('sha256', getInternalSecret()).update(String(bucket)).digest('hex');
+}
+
+/**
+ * Verifies an internal server-to-server HMAC-SHA256 token within a +-1 minute window.
+ */
+export function verifyInternalRequestToken(token: string | null | undefined): boolean {
+  if (!token) return false;
+  const bucket = Math.floor(Date.now() / 60000);
+  const secret = getInternalSecret();
+  for (const b of [bucket, bucket - 1, bucket + 1]) {
+    const expected = crypto.createHmac('sha256', secret).update(String(b)).digest('hex');
+    if (token.length === expected.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function sanitizeErrorMessage(err: unknown, fallbackMessage = 'Internal Server Error'): string {

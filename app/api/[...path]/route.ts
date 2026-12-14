@@ -1117,7 +1117,10 @@ export async function GET(
       }> = [];
 
       try {
-        const infoRes = await fetch(`${baseUrl}/api/stream/mediaInfo?id=${id}`);
+        const { createInternalRequestToken } = await import('@/lib/security');
+        const infoRes = await fetch(`${baseUrl}/api/stream/mediaInfo?id=${id}`, {
+          headers: { 'x-sn-internal': createInternalRequestToken() },
+        });
         if (infoRes.ok) {
           const info = await infoRes.json();
           if (info && (info.playlist || info.file || info.stream)) {

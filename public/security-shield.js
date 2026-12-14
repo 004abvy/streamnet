@@ -26,17 +26,17 @@
       return false;
     }
 
-    // Ctrl+U / Ctrl+S
-    if (cmdOrCtrl && (e.key === 'u' || e.key === 'U' || e.key === 's' || e.key === 'S')) {
+    // Block View Source / Save Page / Print
+    if (cmdOrCtrl && (e.key === 'u' || e.key === 'U' || e.key === 's' || e.key === 'S' || e.key === 'p' || e.key === 'P')) {
       e.preventDefault();
       return false;
     }
   }, true);
 
-  // 2. Immediate context menu prevention on non-interactive elements
+  // 2. Immediate context menu prevention on non-input elements
   window.addEventListener('contextmenu', function(e) {
     var target = e.target;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'VIDEO' || (target.closest && (target.closest('video') || target.closest('iframe'))))) {
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
       return;
     }
     e.preventDefault();

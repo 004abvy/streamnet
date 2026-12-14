@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createInternalRequestToken } from '@/lib/security';
 import { checkRateLimit, getClientIp, isSuspiciousScraper } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
@@ -153,6 +154,7 @@ export async function GET(request: NextRequest) {
   let animeTitle = '';
   try {
     const tmdbRes = await fetch(`${currentOrigin}/api/${type === 'tv' ? 'tv' : 'movies'}/${id}`, {
+      headers: { 'x-sn-internal': createInternalRequestToken() },
       signal: AbortSignal.timeout(10000),
     });
     if (tmdbRes.ok) {

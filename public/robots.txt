@@ -37,5 +37,29 @@ Disallow: /
 User-agent: PerplexityBot
 Disallow: /
 
+User-agent: Perplexity-User
+Disallow: /
+
+User-agent: Claude-SearchBot
+Disallow: /
+
+User-agent: Claude-User
+Disallow: /
+
+User-agent: OAI-SearchBot
+Disallow: /
+
+User-agent: Meta-ExternalAgent
+Disallow: /
+
+User-agent: GoogleOther
+Disallow: /
+
+User-agent: Diffbot
+Disallow: /
+
+User-agent: FirecrawlAgent
+Disallow: /
+
 User-agent: Scrapy
 Disallow: /
