@@ -513,6 +513,7 @@
   opacity: 0.8;
   transition: opacity 0.2s, transform 0.2s;
   flex-shrink: 0;
+  position: relative;
 }
 
 [data-theme="light"] .iconButton {
@@ -522,6 +523,45 @@
 .iconButton:hover {
   opacity: 1;
   transform: scale(1.08);
+  z-index: 20;
+}
+
+.navTooltip {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  background: rgba(18, 18, 24, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #fff;
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  z-index: 10000;
+}
+
+.navTooltipRight {
+  left: auto;
+  right: 0;
+  transform: translateY(-4px);
+}
+
+.iconButton:hover .navTooltip,
+.userAvatarBtn:hover .navTooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.userAvatarBtn:hover .navTooltipRight {
+  transform: translateY(0);
 }
 
 .themeBtn {
@@ -804,6 +844,7 @@
   backdrop-filter: blur(8px);
   padding: 0;
   flex-shrink: 0;
+  position: relative;
 }
 
 .userAvatarBtn:hover,

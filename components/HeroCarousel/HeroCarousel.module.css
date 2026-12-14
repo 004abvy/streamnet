@@ -128,12 +128,51 @@
   align-items: center;
   justify-content: center;
   padding: 2px;
+  position: relative;
   transition: color 0.2s ease, transform 0.2s ease;
 }
 
 .topActionBtn:hover {
   color: #ffffff;
   transform: scale(1.1);
+  z-index: 25;
+}
+
+.topActionTooltip {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  background: rgba(18, 18, 24, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #fff;
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  z-index: 100;
+}
+
+.topActionTooltipRight {
+  left: auto;
+  right: -4px;
+  transform: translateY(-4px);
+}
+
+.topActionBtn:hover .topActionTooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.topActionBtn:hover .topActionTooltipRight {
+  transform: translateY(0);
 }
 
 .topActionDivider {

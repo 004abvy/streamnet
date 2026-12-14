@@ -258,10 +258,11 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
           <div className={styles.topRightActions}>
             <button
               className={styles.topActionBtn}
-              title="Announcements"
+              aria-label="Announcements"
               onClick={() => router.push('/announcements')}
             >
               <Bell size={18} />
+              <span className={styles.topActionTooltip}>Announcements</span>
             </button>
             <div className={styles.topActionDivider} />
 
@@ -272,13 +273,18 @@ export default function HeroCarousel({ movies, isLoading }: HeroCarouselProps) {
             >
               <button
                 className={styles.topActionBtn}
-                title={user ? (user.name || user.email || 'Profile') : 'Sign In'}
+                aria-label={user ? (user.name || user.email || 'Profile') : 'Sign In'}
                 onClick={handleProfileBtnClick}
               >
                 {user ? (
                   <span className={styles.userInitialBadge}>{getUserInitial()}</span>
                 ) : (
                   <User size={18} />
+                )}
+                {!(user && showProfileMenu) && (
+                  <span className={`${styles.topActionTooltip} ${styles.topActionTooltipRight}`}>
+                    {user ? (user.name || 'Profile') : 'Sign In'}
+                  </span>
                 )}
               </button>
 

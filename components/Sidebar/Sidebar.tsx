@@ -158,7 +158,7 @@ export default function Sidebar() {
                   href={'/search'}
                   prefetch={true}
                   className={itemClass}
-                  title={item.label}
+                  aria-label={item.label}
                 >
                   <Icon size={22} color={getIconColor('/search')} />
                   <span className={styles.tooltip}>{item.label}</span>
@@ -172,7 +172,7 @@ export default function Sidebar() {
                 href={item.link || '/'}
                 prefetch={true}
                 className={itemClass}
-                title={item.label}
+                aria-label={item.label}
               >
                 <Icon size={22} color={getIconColor(item.link, (item as any).isAi)} />
                 <span className={styles.tooltip}>{item.label}</span>

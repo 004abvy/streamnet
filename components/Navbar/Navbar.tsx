@@ -485,6 +485,7 @@ export default function Navbar() {
       <div className={styles.rightSection} ref={searchContainerRef}>
         <button className={`${styles.iconButton} ${styles.hideOnMobile}`} aria-label="Download">
           <svg className={styles.navActionIcon} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
+          <span className={styles.navTooltip}>Download</span>
         </button>
 
         {showSearch ? (
@@ -587,13 +588,15 @@ export default function Navbar() {
         ) : (
           <button className={styles.iconButton} onClick={() => setShowSearch(true)} aria-label="Search">
             <svg className={styles.navActionIcon} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            <span className={styles.navTooltip}>Search</span>
           </button>
         )}
 
-        <Link href="/saved" prefetch={false} className={`${styles.iconButton} ${styles.hideOnMobile}`} aria-label="Saved" title="Saved">
+        <Link href="/saved" prefetch={false} className={`${styles.iconButton} ${styles.hideOnMobile}`} aria-label="Saved">
           <svg className={styles.navActionIcon} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
           </svg>
+          <span className={styles.navTooltip}>Saved</span>
         </Link>
 
         {user ? (
@@ -604,11 +607,15 @@ export default function Navbar() {
               onClick={() => setUserMenuOpen(!userMenuOpen)}
               aria-label="User account menu"
               aria-expanded={userMenuOpen}
-              title={`Account: ${user.name || user.email}`}
             >
               <svg className={styles.userIcon} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
               </svg>
+              {!userMenuOpen && (
+                <span className={`${styles.navTooltip} ${styles.navTooltipRight}`}>
+                  {user.name || 'Account'}
+                </span>
+              )}
             </button>
 
             {userMenuOpen && (
