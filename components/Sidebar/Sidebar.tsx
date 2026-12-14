@@ -50,7 +50,7 @@ export default function Sidebar() {
     }
     collapseTimerRef.current = setTimeout(() => {
       setIsExpanded(false);
-    }, 200);
+    }, 80);
   };
 
   useEffect(() => {
@@ -156,7 +156,6 @@ export default function Sidebar() {
                 <Link
                   key={item.label}
                   href={'/search'}
-                  prefetch={false}
                   className={itemClass}
                   aria-label={item.label}
                 >
@@ -170,7 +169,6 @@ export default function Sidebar() {
               <Link
                 key={item.label}
                 href={item.link || '/'}
-                prefetch={false}
                 className={itemClass}
                 aria-label={item.label}
               >
@@ -209,19 +207,19 @@ export default function Sidebar() {
 
       {/* Mobile Bottom Bar */}
       <nav className={styles.bottomBar}>
-        <Link href="/" prefetch={false} className={styles.bottomBarLink}>
+        <Link href="/" className={styles.bottomBarLink}>
           <Home color={getIconColor('/')} size={24} />
         </Link>
-        <Link href="/search" prefetch={false} className={styles.bottomBarLink}>
+        <Link href="/search" className={styles.bottomBarLink}>
           <Search size={24} color={getIconColor('/search')} />
         </Link>
-        <Link href="/movies" prefetch={false} className={styles.bottomBarLink}>
+        <Link href="/movies" className={styles.bottomBarLink}>
           <Film color={getIconColor('/movies')} size={24} />
         </Link>
-        <Link href="/tv" prefetch={false} className={styles.bottomBarLink}>
+        <Link href="/tv" className={styles.bottomBarLink}>
           <Monitor color={getIconColor('/tv')} size={24} />
         </Link>
-        <Link href="/saved" prefetch={false} className={styles.bottomBarLink}>
+        <Link href="/saved" className={styles.bottomBarLink}>
           <Library color={getIconColor('/saved')} size={24} />
         </Link>
         <button className={styles.bottomBarLink} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
