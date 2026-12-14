@@ -301,21 +301,21 @@ export async function GET(
         headers: Record<string, string>,
         timeoutMs = 7000
       ): Promise<Response | null> => {
+        const directPromise = fetch(targetUrl, {
+          headers,
+          signal: AbortSignal.timeout(timeoutMs),
+        }).then((r) => (r.ok ? r : Promise.reject(new Error(`HTTP ${r.status}`))));
+
+        const workerUrl = `${workerBaseUrl}?url=${encodeURIComponent(targetUrl)}&headers=${encodeURIComponent(JSON.stringify(headers))}`;
+        const workerPromise = fetch(workerUrl, {
+          signal: AbortSignal.timeout(timeoutMs),
+        }).then((r) => (r.ok ? r : Promise.reject(new Error(`Worker HTTP ${r.status}`))));
+
         try {
-          const directRes = await fetch(targetUrl, {
-            headers,
-            signal: AbortSignal.timeout(timeoutMs),
-          });
-          if (directRes.ok) return directRes;
-        } catch {}
-        try {
-          const workerUrl = `${workerBaseUrl}?url=${encodeURIComponent(targetUrl)}&headers=${encodeURIComponent(JSON.stringify(headers))}`;
-          const workerRes = await fetch(workerUrl, {
-            signal: AbortSignal.timeout(timeoutMs),
-          });
-          if (workerRes.ok) return workerRes;
-        } catch {}
-        return null;
+          return await Promise.any([directPromise, workerPromise]);
+        } catch {
+          return null;
+        }
       };
 
       const fetchAnimetsuJson = async (path: string, timeoutMs = 8000) => {
@@ -572,16 +572,18 @@ export async function GET(
               const srcMatch = playerHtml.match(/<source\s+src="([^"]+)"/i);
               if (srcMatch?.[1]) {
                 let finalVideoUrl = srcMatch[1];
-                try {
-                  const headRes = await fetch(finalVideoUrl, {
-                    method: 'HEAD',
-                    headers: { 'User-Agent': animetsuHeaders['User-Agent'], Referer: chosen.url },
-                    signal: AbortSignal.timeout(4000),
-                  });
-                  if (headRes.ok && headRes.url) {
-                    finalVideoUrl = headRes.url;
-                  }
-                } catch {}
+                if (endpoint !== 'check-servers') {
+                  try {
+                    const headRes = await fetch(finalVideoUrl, {
+                      method: 'HEAD',
+                      headers: { 'User-Agent': animetsuHeaders['User-Agent'], Referer: chosen.url },
+                      signal: AbortSignal.timeout(2500),
+                    });
+                    if (headRes.ok && headRes.url) {
+                      finalVideoUrl = headRes.url;
+                    }
+                  } catch {}
+                }
                 return {
                   status: 200,
                   data: {
