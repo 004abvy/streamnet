@@ -149,6 +149,18 @@ export async function GET(
             averageScore
             genres
             isAdult
+            relations {
+              edges {
+                relationType
+                node {
+                  id
+                  title { romaji english native }
+                  type
+                  format
+                  episodes
+                }
+              }
+            }
           }
         }
       `;
@@ -171,6 +183,226 @@ export async function GET(
       }
 
       return NextResponse.json({ data: { Media: null } });
+    }
+
+    // 1b-3. /seasons?anilistId=...&search=...
+    if (endpoint === 'seasons') {
+      const anilistIdParam = Number(searchParams.get('anilistId') || '0');
+      const searchParam = searchParams.get('search') || '';
+      if (!anilistIdParam && !searchParam) {
+        return NextResponse.json({ seasons: [] });
+      }
+
+      const seasonNodeQuery = `
+        query ($id: Int, $search: String) {
+          Media(id: $id, search: $search, type: ANIME) {
+            id
+            title { english romaji native }
+            episodes
+            format
+            nextAiringEpisode { episode }
+            coverImage { extraLarge large }
+            relations {
+              edges {
+                relationType
+                node {
+                  id
+                  type
+                  format
+                }
+              }
+            }
+          }
+        }
+      `;
+
+      const fetchNode = async (vars: { id?: number; search?: string }) => {
+        try {
+          const r = await fetch('https://graphql.anilist.co', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: seasonNodeQuery, variables: vars }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (r.ok) {
+            const j = await r.json();
+            return j?.data?.Media || null;
+          }
+        } catch {}
+        return null;
+      };
+
+      let startNode = anilistIdParam
+        ? await fetchNode({ id: anilistIdParam })
+        : await fetchNode({ search: searchParam });
+
+      if (!startNode) {
+        return NextResponse.json({ seasons: [] });
+      }
+
+      const isSeriesFormat = (fmt?: string) => {
+        if (startNode.format === 'TV' || startNode.format === 'TV_SHORT') {
+          return fmt === 'TV' || fmt === 'TV_SHORT';
+        }
+        return fmt === 'TV' || fmt === 'TV_SHORT' || fmt === 'ONA' || fmt === 'OVA';
+      };
+
+      // Walk backwards via PREQUEL to find Season 1
+      const visitedBack = new Set<number>([startNode.id]);
+      let rootNode = startNode;
+      for (let i = 0; i < 6; i++) {
+        const prequelEdge = rootNode?.relations?.edges?.find(
+          (e: any) =>
+            e?.relationType === 'PREQUEL' &&
+            e?.node?.type === 'ANIME' &&
+            isSeriesFormat(e?.node?.format)
+        );
+        const prevId = prequelEdge?.node?.id;
+        if (!prevId || visitedBack.has(prevId)) break;
+        visitedBack.add(prevId);
+        const prevNode = await fetchNode({ id: prevId });
+        if (!prevNode) break;
+        rootNode = prevNode;
+      }
+
+      // Walk forwards via SEQUEL to collect all AniList seasons/parts
+      const chain: any[] = [rootNode];
+      const visitedFwd = new Set<number>([rootNode.id]);
+      let curr = rootNode;
+      for (let i = 0; i < 10; i++) {
+        const sequelEdge = curr?.relations?.edges?.find(
+          (e: any) =>
+            e?.relationType === 'SEQUEL' &&
+            e?.node?.type === 'ANIME' &&
+            isSeriesFormat(e?.node?.format)
+        );
+        const nextId = sequelEdge?.node?.id;
+        if (!nextId || visitedFwd.has(nextId)) break;
+        visitedFwd.add(nextId);
+        const nextNode = await fetchNode({ id: nextId });
+        if (!nextNode) break;
+        chain.push(nextNode);
+        curr = nextNode;
+      }
+
+      const seasons = chain.map((m, idx) => {
+        const airedCount = m?.nextAiringEpisode?.episode
+          ? Math.max(1, Number(m.nextAiringEpisode.episode) - 1)
+          : 0;
+        const epCount = Number(m?.episodes || airedCount || 0);
+        return {
+          season_number: idx + 1,
+          anilistId: m.id,
+          name: m?.title?.english || m?.title?.romaji || m?.title?.native || `Season ${idx + 1}`,
+          episode_count: epCount,
+          poster_path: m?.coverImage?.extraLarge || m?.coverImage?.large || undefined,
+        };
+      });
+
+      return NextResponse.json(
+        { seasons },
+        {
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
+          },
+        }
+      );
+    }
+
+    // 1b-4. /anilist-episodes/<anilistId>
+    if (endpoint.startsWith('anilist-episodes/')) {
+      const mediaId = Number(endpoint.replace('anilist-episodes/', ''));
+      if (!mediaId || Number.isNaN(mediaId)) {
+        return NextResponse.json({ episodes: [] }, { status: 400 });
+      }
+
+      const epQuery = `
+        query ($id: Int) {
+          Media(id: $id, type: ANIME) {
+            id
+            episodes
+            nextAiringEpisode { episode }
+            bannerImage
+            coverImage { extraLarge large }
+            streamingEpisodes { title thumbnail }
+          }
+        }
+      `;
+
+      const [aniData, epInfoData, aniZipData] = await Promise.all([
+        fetch('https://graphql.anilist.co', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: epQuery, variables: { id: mediaId } }),
+          signal: AbortSignal.timeout(5000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch(`https://api.animetsu.site/episodes/reanime/aniwaves/anipm/${mediaId}`, {
+          headers: {
+            Origin: 'https://animetsu.site',
+            Referer: 'https://animetsu.site/',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          },
+          signal: AbortSignal.timeout(4000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch(`https://api.ani.zip/mappings?anilist_id=${mediaId}`, {
+          signal: AbortSignal.timeout(4000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+
+      const media = aniData?.data?.Media;
+      const aniZipEps = aniZipData?.episodes || {};
+      const aniZipCount = Object.keys(aniZipEps).filter((k) => /^\d+$/.test(k)).length;
+      const providerMax = ['reanime', 'aniwaves', 'anipm', 'anikoto'].reduce((max, p) => {
+        const len = Math.max(
+          epInfoData?.[p]?.episodes?.sub?.length || 0,
+          epInfoData?.[p]?.episodes?.dub?.length || 0
+        );
+        return Math.max(max, len);
+      }, 0);
+      const airedCount = media?.nextAiringEpisode?.episode
+        ? Math.max(1, Number(media.nextAiringEpisode.episode) - 1)
+        : 0;
+      const streamingEps = Array.isArray(media?.streamingEpisodes) ? media.streamingEpisodes : [];
+      const knownTotal = Number(media?.episodes || 0);
+      const totalCount = knownTotal > 0
+        ? knownTotal
+        : Math.max(providerMax, airedCount, aniZipCount, streamingEps.length, 1);
+      const fallbackThumb = media?.bannerImage || media?.coverImage?.extraLarge || media?.coverImage?.large || aniZipData?.images?.find((img: any) => img.coverType === 'Fanart' || img.coverType === 'Banner')?.url || undefined;
+
+      const episodes = Array.from({ length: totalCount }, (_, i) => {
+        const epNum = i + 1;
+        const zipEp = aniZipEps[String(epNum)];
+        const streamEp = streamingEps[i];
+        const zipTitle = zipEp?.title?.en || zipEp?.title?.['x-jat'] || zipEp?.title?.ja || '';
+        const rawStreamTitle = streamEp?.title ? String(streamEp.title).replace(/^Episode\s+\d+\s*[-:–]?\s*/i, '').trim() : '';
+        const overview = (zipEp?.overview || zipEp?.summary || '').replace(/\nSource:.*$/i, '').trim();
+        return {
+          episode_number: epNum,
+          name: zipTitle || rawStreamTitle || `Episode ${epNum}`,
+          still_path: zipEp?.image || streamEp?.thumbnail || fallbackThumb,
+          overview,
+          air_date: zipEp?.airDate || zipEp?.airdate || undefined,
+          runtime: zipEp?.runtime || zipEp?.length || undefined,
+          vote_average: zipEp?.rating ? Number(zipEp.rating) : undefined,
+        };
+      });
+
+      return NextResponse.json(
+        { episodes },
+        {
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Cache-Control': 'public, s-maxage=900, stale-while-revalidate=1800',
+          },
+        }
+      );
     }
 
     // 1c. /episodes-info/<mediaId>

@@ -19,11 +19,13 @@ interface Season {
   name: string;
   episode_count: number;
   poster_path?: string;
+  anilistId?: number;
 }
 
 interface SeasonEpisodeSelectorProps {
   tvId: string;
   seasons: Season[];
+  anilistSeasons?: Season[];
   currentSeason?: number;
   currentEpisode?: number;
   onEpisodeSelect: (seasonNumber: number, episodeNumber: number) => void;
@@ -81,6 +83,7 @@ function getCountdownText(airDate: string): string {
 export default function SeasonEpisodeSelector({
   tvId,
   seasons = [],
+  anilistSeasons,
   currentSeason = 1,
   currentEpisode = 1,
   onEpisodeSelect,
@@ -92,13 +95,18 @@ export default function SeasonEpisodeSelector({
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  const useAnilist = Boolean(anilistSeasons && anilistSeasons.length > 0);
+
   const displaySeasons = useMemo(() => {
+    if (anilistSeasons && anilistSeasons.length > 0) {
+      return anilistSeasons;
+    }
     if (!seasons || seasons.length === 0) {
       return [{ season_number: currentSeason || 1, name: `Season ${currentSeason || 1}`, episode_count: episodes.length || 0 }];
     }
     const valid = seasons.filter(s => s.season_number > 0 && (s.episode_count > 0 || (s.name && !s.name.toLowerCase().includes('special'))));
     return valid.length > 0 ? valid : seasons.filter(s => s.season_number > 0);
-  }, [seasons, currentSeason, episodes.length]);
+  }, [anilistSeasons, seasons, currentSeason, episodes.length]);
 
   const [selectedSeason, setSelectedSeason] = useState<number>(
     currentSeason || (displaySeasons[0]?.season_number ?? 1)
@@ -120,13 +128,22 @@ export default function SeasonEpisodeSelector({
     }
   }, [currentSeason]);
 
-  const seasonCache = useRef<Map<number, Episode[]>>(new Map());
+  const seasonCache = useRef<Map<string, Episode[]>>(new Map());
 
   useEffect(() => {
-    if (!tvId || !selectedSeason) return;
+    if (!selectedSeason) return;
+    const matchedAnilist = useAnilist
+      ? displaySeasons.find(s => s.season_number === selectedSeason)
+      : undefined;
+    if (!useAnilist && !tvId) return;
+    if (useAnilist && !matchedAnilist?.anilistId) return;
 
-    if (seasonCache.current.has(selectedSeason)) {
-      setEpisodes(seasonCache.current.get(selectedSeason)!);
+    const cacheKey = matchedAnilist?.anilistId
+      ? `al-${matchedAnilist.anilistId}`
+      : `tmdb-${tvId}-${selectedSeason}`;
+
+    if (seasonCache.current.has(cacheKey)) {
+      setEpisodes(seasonCache.current.get(cacheKey)!);
       setLoading(false);
       return;
     }
@@ -134,7 +151,11 @@ export default function SeasonEpisodeSelector({
     let isMounted = true;
     setLoading(true);
 
-    fetch(`/api/tv/${tvId}/season/${selectedSeason}`)
+    const fetchUrl = matchedAnilist?.anilistId
+      ? `/api/anime-api/anilist-episodes/${matchedAnilist.anilistId}`
+      : `/api/tv/${tvId}/season/${selectedSeason}`;
+
+    fetch(fetchUrl)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (!isMounted) return;
@@ -142,7 +163,7 @@ export default function SeasonEpisodeSelector({
         if (data && data.episodes && data.episodes.length > 0) {
           loadedEpisodes = data.episodes.map((episode: Episode) => ({
             ...episode,
-            overview: episode.overview?.trim() || 'No episode description available.'
+            overview: episode.overview?.trim() || (matchedAnilist ? '' : 'No episode description available.')
           }));
         } else {
           const matchedSeason = displaySeasons.find(s => s.season_number === selectedSeason);
@@ -153,7 +174,7 @@ export default function SeasonEpisodeSelector({
             overview: 'No overview available for this episode.',
           }));
         }
-        seasonCache.current.set(selectedSeason, loadedEpisodes);
+        seasonCache.current.set(cacheKey, loadedEpisodes);
         setEpisodes(loadedEpisodes);
         setLoading(false);
       })
@@ -167,7 +188,7 @@ export default function SeasonEpisodeSelector({
           name: `Episode ${i + 1}`,
           overview: 'No overview available for this episode.',
         }));
-        seasonCache.current.set(selectedSeason, fallbackEps);
+        seasonCache.current.set(cacheKey, fallbackEps);
         setEpisodes(fallbackEps);
         setLoading(false);
       });
@@ -308,7 +329,7 @@ export default function SeasonEpisodeSelector({
           <div className={styles.nextEpisodeThumbnailWrapper}>
             {nextEpisode.still_path ? (
               <img
-                src={`https://image.tmdb.org/t/p/w500${nextEpisode.still_path}`}
+                src={nextEpisode.still_path.startsWith('http') ? nextEpisode.still_path : `https://image.tmdb.org/t/p/w500${nextEpisode.still_path}`}
                 alt={nextEpisode.name || `Episode ${nextEpisode.episode_number}`}
                 className={styles.nextEpisodeThumbnail}
                 loading="eager"
@@ -402,7 +423,7 @@ export default function SeasonEpisodeSelector({
               const isCurrent = selectedSeason === currentSeason && ep.episode_number === currentEpisode;
               const description = ep.overview?.trim() || 'No episode description available.';
               const stillUrl = ep.still_path
-                ? `https://image.tmdb.org/t/p/w300${ep.still_path}`
+                ? (ep.still_path.startsWith('http') ? ep.still_path : `https://image.tmdb.org/t/p/w300${ep.still_path}`)
                 : '/fallback-backdrop.jpg';
 
               return (

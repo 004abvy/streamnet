@@ -29,6 +29,7 @@ function SearchContent() {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'series' | 'movies'>('all');
   const [results, setResults] = useState<any[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -186,6 +187,17 @@ function SearchContent() {
     router.push(`/search?q=${encodeURIComponent(queryParam)}&page=${newPage}`);
   };
 
+  const filteredResults = results.filter((item) => {
+    if (mediaFilter === 'all') return true;
+    const isSeries = item.media_type === 'tv' || item.media_type === 'anime' || (!item.media_type && item.name && !item.title);
+    return mediaFilter === 'series' ? isSeries : !isSeries;
+  });
+
+  const seriesCount = results.filter(
+    (item) => item.media_type === 'tv' || item.media_type === 'anime' || (!item.media_type && item.name && !item.title)
+  ).length;
+  const moviesCount = results.length - seriesCount;
+
   return (
     <div className={styles.content}>
       <div className={styles.searchBoxWrapper} ref={searchBoxRef}>
@@ -294,11 +306,44 @@ function SearchContent() {
             })}
           </div>
         )}
+
+        {queryParam && !loading && results.length > 0 && (
+          <div className={styles.filterPills}>
+            <button
+              type="button"
+              onClick={() => setMediaFilter('all')}
+              className={`${styles.filterPill} ${mediaFilter === 'all' ? styles.filterPillActive : ''}`}
+            >
+              All ({results.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMediaFilter('series')}
+              className={`${styles.filterPill} ${mediaFilter === 'series' ? styles.filterPillActive : ''}`}
+            >
+              Series ({seriesCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMediaFilter('movies')}
+              className={`${styles.filterPill} ${mediaFilter === 'movies' ? styles.filterPillActive : ''}`}
+            >
+              Movies ({moviesCount})
+            </button>
+          </div>
+        )}
       </div>
 
       {loading || results.length > 0 ? (
         <>
-          <PosterGrid title={queryParam ? `Search Results for "${queryParam}"` : ''} movies={results} isLoading={loading} />
+          {!loading && filteredResults.length === 0 ? (
+            <div className={styles.emptyState}>
+              <h2>No {mediaFilter === 'series' ? 'series' : 'movies'} found</h2>
+              <p>Try switching the filter above or searching another title.</p>
+            </div>
+          ) : (
+            <PosterGrid title={queryParam ? `Search Results for "${queryParam}"` : ''} movies={filteredResults} isLoading={loading} />
+          )}
           {!loading && totalPages > 1 && (
             <div style={{ marginTop: '2.5rem', marginBottom: '3rem' }}>
               <Pagination page={pageParam} totalPages={totalPages} onPageChange={handlePageChange} />

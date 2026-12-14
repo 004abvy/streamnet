@@ -141,6 +141,7 @@ export default function Playeranime({
   const [animeCover, setAnimeCover] = useState<string | null>(null);
   const [tmdbBackdrop, setTmdbBackdrop] = useState<string | null>(null);
   const [tmdbSeasons, setTmdbSeasons] = useState<any[]>([]);
+  const [anilistSeasons, setAnilistSeasons] = useState<any[]>([]);
 
   const [currentSeason, setCurrentSeason] = useState<number>(initialSeason || 1);
   const [currentEpisode, setCurrentEpisode] = useState<number>(initialEpisode || 1);
@@ -164,7 +165,7 @@ export default function Playeranime({
   const episodesRef = useRef<any[]>([]);
   episodesRef.current = episodes;
   const [animeDataVersion, setAnimeDataVersion] = useState<number>(0);
-  const seasonAnimeCache = useRef<Map<number, { anilistId: number; animeData: any }>>(new Map());
+  const seasonAnimeCache = useRef<Map<number, { anilistId: number; animeData: any; media?: any }>>(new Map());
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -431,23 +432,48 @@ export default function Playeranime({
     }
   };
 
+  // Fetch AniList seasons chain so season/episode selector matches AniList directly
+  useEffect(() => {
+    if (type === "movie") return;
+    if (!initialAnilistId && !animeTitle) return;
+    let cancelled = false;
+    const qs = initialAnilistId
+      ? `anilistId=${encodeURIComponent(String(initialAnilistId))}`
+      : `search=${encodeURIComponent(animeTitle)}`;
+    fetch(`/api/anime-api/seasons?${qs}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!cancelled && Array.isArray(json?.seasons) && json.seasons.length > 0) {
+          seasonAnimeCache.current.clear();
+          setAnilistSeasons(json.seasons);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialAnilistId, animeTitle, type]);
+
   const resolveSeasonAnime = async (season: number, signal?: AbortSignal) => {
     if (seasonAnimeCache.current.has(season)) {
       return seasonAnimeCache.current.get(season)!;
     }
 
-    if (initialAnilistId && season === 1) {
+    const mappedAnilistSeason = anilistSeasons.find((s: any) => s.season_number === season);
+    const directSeasonId = mappedAnilistSeason?.anilistId || (initialAnilistId && season === 1 ? initialAnilistId : 0);
+
+    if (directSeasonId) {
       let epData: any = {};
       try {
         const epRes = await fetchWithTimeout(
-          `/api/anime-api/episodes-info/${initialAnilistId}`,
+          `/api/anime-api/episodes-info/${directSeasonId}`,
           { signal }
         );
         if (epRes.ok) {
           epData = await epRes.json();
         }
       } catch {}
-      const entry = { anilistId: initialAnilistId, animeData: epData };
+      const entry = { anilistId: directSeasonId, animeData: epData };
       seasonAnimeCache.current.set(season, entry);
       return entry;
     }
@@ -476,7 +502,7 @@ export default function Playeranime({
       searchCandidates.push(tmdbOriginalTitle);
     }
 
-    let fallbackEntry: { anilistId: number; animeData: any } | null = null;
+    let fallbackEntry: { anilistId: number; animeData: any; media?: any } | null = null;
 
     for (const candidate of searchCandidates) {
       try {
@@ -519,15 +545,15 @@ export default function Playeranime({
               epData[p]?.episodes?.dub?.length > 0
           );
           if (hasEps) {
-            const entry = { anilistId: media.id, animeData: epData };
+            const entry = { anilistId: media.id, animeData: epData, media };
             seasonAnimeCache.current.set(season, entry);
             return entry;
           }
           if (!fallbackEntry) {
-            fallbackEntry = { anilistId: media.id, animeData: epData };
+            fallbackEntry = { anilistId: media.id, animeData: epData, media };
           }
         } else if (!fallbackEntry) {
-          fallbackEntry = { anilistId: media.id, animeData: {} };
+          fallbackEntry = { anilistId: media.id, animeData: {}, media };
         }
       } catch {}
     }
@@ -535,6 +561,62 @@ export default function Playeranime({
       seasonAnimeCache.current.set(season, fallbackEntry);
     }
     return fallbackEntry;
+  };
+
+  // Resolve split-cour seasons (e.g. TMDB Attack on Titan S4 28 eps -> AniList Part 1 [16] + Part 2 [12])
+  const resolveSplitCourTarget = async (
+    baseEntry: { anilistId: number; animeData: any; media?: any },
+    epNum: number,
+    signal?: AbortSignal
+  ): Promise<{ anilistId: number; animeData: any; ep: number }> => {
+    const getMaxEpCount = (data: any, mediaObj: any) => {
+      const providerMax = ["reanime", "aniwaves", "anipm", "anikoto"].reduce((max, p) => {
+        const len = Math.max(data?.[p]?.episodes?.sub?.length || 0, data?.[p]?.episodes?.dub?.length || 0);
+        return Math.max(max, len);
+      }, 0);
+      return providerMax || Number(mediaObj?.episodes || 0);
+    };
+
+    let currentId = baseEntry.anilistId;
+    let currentData = baseEntry.animeData;
+    let currentMedia = baseEntry.media;
+    let remainingEp = epNum;
+
+    for (let hop = 0; hop < 4; hop++) {
+      const partCount = getMaxEpCount(currentData, currentMedia);
+      if (!partCount || remainingEp <= partCount) break;
+
+      if (!currentMedia?.relations) {
+        try {
+          const mRes = await fetchWithTimeout(`/api/anime-api/media/${currentId}`, { signal });
+          if (mRes.ok) {
+            const mJson = await mRes.json();
+            currentMedia = mJson?.data?.Media || currentMedia;
+          }
+        } catch {}
+      }
+
+      const sequelNode = currentMedia?.relations?.edges?.find(
+        (e: any) =>
+          e?.relationType === "SEQUEL" &&
+          e?.node?.type === "ANIME" &&
+          (e?.node?.format === "TV" || e?.node?.format === "TV_SHORT")
+      )?.node;
+
+      if (!sequelNode?.id) break;
+
+      remainingEp -= partCount;
+      currentId = sequelNode.id;
+      currentMedia = sequelNode;
+      try {
+        const epRes = await fetchWithTimeout(`/api/anime-api/episodes-info/${currentId}`, { signal });
+        currentData = epRes.ok ? await epRes.json() : {};
+      } catch {
+        currentData = {};
+      }
+    }
+
+    return { anilistId: currentId, animeData: currentData, ep: remainingEp };
   };
 
   // 1. Fetch anime metadata and episodes for the current active season
@@ -570,7 +652,7 @@ export default function Playeranime({
     return () => {
       isCancelled = true;
     };
-  }, [animeTitle, currentSeason, tmdbSeasons, tmdbOriginalTitle]);
+  }, [animeTitle, currentSeason, tmdbSeasons, tmdbOriginalTitle, anilistSeasons]);
 
   // Check all Animetsu servers in parallel for the current episode and hide broken ones
   useEffect(() => {
@@ -579,40 +661,47 @@ export default function Playeranime({
     setAvailableServers(["bee", "kite", "ree", "wave", "cloud", "aniwatch"]);
     setCheckingServers(true);
 
-    let epForCheck = currentEpisode;
-    const data = animeDataRef.current || animeData;
-    if (data) {
-      for (const p of ["reanime", "aniwaves", "anipm", "anikoto"]) {
-        const pEps = data[p]?.episodes?.[audioType] || data[p]?.episodes?.["sub"];
-        if (Array.isArray(pEps) && pEps.length > 0) {
-          const found = findAnimeEpisode(pEps, currentSeason, currentEpisode, priorCount);
-          if (found?.number) {
-            epForCheck = found.number;
-            break;
+    (async () => {
+      try {
+        const baseEntry = seasonAnimeCache.current.get(currentSeason) || {
+          anilistId,
+          animeData: animeDataRef.current || animeData,
+        };
+        const resolvedTarget = await resolveSplitCourTarget(baseEntry, currentEpisode, abortController.signal);
+        if (abortController.signal.aborted) return;
+
+        let epForCheck = resolvedTarget.ep;
+        const data = resolvedTarget.animeData;
+        if (data) {
+          for (const p of ["reanime", "aniwaves", "anipm", "anikoto"]) {
+            const pEps = data[p]?.episodes?.[audioType] || data[p]?.episodes?.["sub"];
+            if (Array.isArray(pEps) && pEps.length > 0) {
+              const found = findAnimeEpisode(pEps, currentSeason, resolvedTarget.ep, priorCount);
+              if (found?.number) {
+                epForCheck = found.number;
+                break;
+              }
+            }
           }
         }
-      }
-    }
 
-    fetch(
-      `/api/anime-api/check-servers?anilistId=${encodeURIComponent(String(anilistId))}&ep=${encodeURIComponent(String(epForCheck))}&audio=${encodeURIComponent(audioType)}&title=${encodeURIComponent(animeTitle)}&season=${encodeURIComponent(String(currentSeason))}`,
-      { signal: abortController.signal }
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
+        const res = await fetch(
+          `/api/anime-api/check-servers?anilistId=${encodeURIComponent(String(resolvedTarget.anilistId))}&ep=${encodeURIComponent(String(epForCheck))}&audio=${encodeURIComponent(audioType)}&title=${encodeURIComponent(animeTitle)}&season=${encodeURIComponent(String(currentSeason))}`,
+          { signal: abortController.signal }
+        );
+        const json = res.ok ? await res.json() : null;
         if (!json || !Array.isArray(json.working)) return;
         const working = json.working.filter(isValidAnimetsuSource);
         if (working.length > 0) {
           setAvailableServers(working);
           setActiveSource((prev) => (working.includes(prev) ? prev : working[0]));
         }
-      })
-      .catch(() => {})
-      .finally(() => {
+      } catch {} finally {
         if (!abortController.signal.aborted) {
           setCheckingServers(false);
         }
-      });
+      }
+    })();
 
     return () => {
       abortController.abort();
@@ -655,20 +744,26 @@ export default function Playeranime({
         setIsMismatchDismissed(false);
 
         // 1. Resolve season anime data to prevent race conditions when switching seasons
-        let seasonEntry: { anilistId: number; animeData: any } | null | undefined =
+        let seasonEntry: { anilistId: number; animeData: any; media?: any } | null | undefined =
           seasonAnimeCache.current.get(currentSeason);
         if (!seasonEntry) {
           seasonEntry = await resolveSeasonAnime(currentSeason, abortController.signal);
         }
         if (requestId !== fetchRequestIdRef.current) return;
 
-        const activeAnimeData = seasonEntry?.animeData || animeDataRef.current || animeData;
-
         // Synchronize state if seasonEntry has newer anilistId or animeData
         if (seasonEntry && seasonEntry.anilistId !== anilistId) {
           setAnilistId(seasonEntry.anilistId);
           setAnimeData(seasonEntry.animeData);
         }
+
+        const splitTarget = seasonEntry
+          ? await resolveSplitCourTarget(seasonEntry, currentEpisode, abortController.signal)
+          : { anilistId: anilistId || 0, animeData: animeDataRef.current || animeData, ep: currentEpisode };
+        if (requestId !== fetchRequestIdRef.current) return;
+
+        const activeAnimeData = splitTarget.animeData || seasonEntry?.animeData || animeDataRef.current || animeData;
+        const resolvedEpNumber = splitTarget.ep;
 
         // 2. Select priority providers based on active Server tab:
         // Animetsu server priority mapping
@@ -693,7 +788,7 @@ export default function Playeranime({
           for (const p of priorityProviders) {
             const pEps = activeAnimeData[p]?.episodes?.[audioType];
             if (pEps && Array.isArray(pEps) && pEps.length > 0) {
-              const found = findAnimeEpisode(pEps, currentSeason, currentEpisode, priorCount);
+              const found = findAnimeEpisode(pEps, currentSeason, resolvedEpNumber, priorCount);
               if (found) {
                 matchedEp = found;
                 matchedAudio = audioType;
@@ -708,7 +803,7 @@ export default function Playeranime({
             for (const p of priorityProviders) {
               const subEps = activeAnimeData[p]?.episodes?.["sub"];
               if (subEps && Array.isArray(subEps) && subEps.length > 0) {
-                const found = findAnimeEpisode(subEps, currentSeason, currentEpisode, priorCount);
+                const found = findAnimeEpisode(subEps, currentSeason, resolvedEpNumber, priorCount);
                 if (found) {
                   matchedEp = found;
                   matchedAudio = "sub";
@@ -727,14 +822,14 @@ export default function Playeranime({
         if (!matchedEp) {
           const currentEpisodes = episodesRef.current || episodes;
           if (currentEpisodes.length > 0) {
-            matchedEp = findAnimeEpisode(currentEpisodes, currentSeason, currentEpisode, priorCount);
+            matchedEp = findAnimeEpisode(currentEpisodes, currentSeason, resolvedEpNumber, priorCount);
           }
         }
 
         // 4. Fetch stream data from selected Animetsu server first
         let streamData: any = null;
-        const targetAnilistId = seasonEntry?.anilistId || anilistId;
-        const targetEpForAnimetsu = matchedEp?.number || currentEpisode;
+        const targetAnilistId = splitTarget.anilistId || seasonEntry?.anilistId || anilistId;
+        const targetEpForAnimetsu = matchedEp?.number || resolvedEpNumber;
         if (targetAnilistId) {
           try {
             const animetsuRes = await fetch(
@@ -784,7 +879,7 @@ export default function Playeranime({
             if (p === usedProvider) continue;
             const pEps = activeAnimeData[p]?.episodes?.[matchedAudio];
             if (pEps && Array.isArray(pEps)) {
-              const altEp = findAnimeEpisode(pEps, currentSeason, currentEpisode, priorCount);
+              const altEp = findAnimeEpisode(pEps, currentSeason, resolvedEpNumber, priorCount);
               if (altEp?.id && altEp.id !== matchedEp?.id) {
                 try {
                   const altRes = await fetch(
@@ -816,7 +911,7 @@ export default function Playeranime({
           for (const p of priorityProviders) {
             const subEps = activeAnimeData[p]?.episodes?.["sub"];
             if (subEps && Array.isArray(subEps)) {
-              const altEp = findAnimeEpisode(subEps, currentSeason, currentEpisode, priorCount);
+              const altEp = findAnimeEpisode(subEps, currentSeason, resolvedEpNumber, priorCount);
               if (altEp?.id) {
                 try {
                   const altRes = await fetch(
@@ -1600,6 +1695,7 @@ export default function Playeranime({
               <SeasonEpisodeSelector
                 tvId={String(tmdbId || "")}
                 seasons={tmdbSeasons || []}
+                anilistSeasons={anilistSeasons}
                 currentSeason={currentSeason}
                 currentEpisode={currentEpisode}
                 onEpisodeSelect={handleEpisodeSelect}
