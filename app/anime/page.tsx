@@ -8,12 +8,14 @@ import Footer from '../../components/Footer/Footer';
 import styles from './anime.module.css';
 
 const INITIAL_GENRES = [
-  { id: '', name: 'All Genres', poster: 'https://image.tmdb.org/t/p/w780/vChB4vCoS3I4v3O7aK2O1U2e2s8.jpg' },
-  { id: '10759', name: 'Action', poster: 'https://image.tmdb.org/t/p/w780/vChB4vCoS3I4v3O7aK2O1U2e2s8.jpg' },
-  { id: '35', name: 'Comedy', poster: 'https://image.tmdb.org/t/p/w780/m98R4G4u7C1x7B280f55xH9sM83.jpg' },
-  { id: '10765', name: 'Fantasy', poster: 'https://image.tmdb.org/t/p/w780/49WJfeN0moxb9IPfGn8AIqMGskD.jpg' },
-  { id: '878', name: 'Sci-Fi', poster: 'https://image.tmdb.org/t/p/w780/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg' },
-  { id: '10749', name: 'Romance', poster: 'https://image.tmdb.org/t/p/w780/9PFonQ921jhuTMqq2esxIRnegeP.jpg' },
+  { id: '', name: 'All Genres', poster: '' },
+  { id: 'Action', name: 'Action', poster: '' },
+  { id: 'Comedy', name: 'Comedy', poster: '' },
+  { id: 'Fantasy', name: 'Fantasy', poster: '' },
+  { id: 'Sci-Fi', name: 'Sci-Fi', poster: '' },
+  { id: 'Romance', name: 'Romance', poster: '' },
+  { id: 'Adventure', name: 'Adventure', poster: '' },
+  { id: 'Drama', name: 'Drama', poster: '' },
 ];
 
 let cachedAnimeGenreList: typeof INITIAL_GENRES | null = null;
@@ -59,7 +61,7 @@ function AnimeContent() {
             if (item) {
               const path = item.backdrop_path || item.poster_path;
               usedPaths.add(path);
-              updated[i].poster = `https://image.tmdb.org/t/p/w780${path}`;
+              updated[i].poster = path.startsWith('http') ? path : `https://image.tmdb.org/t/p/w780${path}`;
             }
           }
         }
@@ -102,7 +104,7 @@ function AnimeContent() {
 
         if (isMounted) {
           if (data && data.results) {
-            const results = data.results.map((item: any) => ({ ...item, media_type: 'tv' }));
+            const results = data.results.map((item: any) => ({ ...item, media_type: item.media_type || 'anime' }));
             const total = Math.min(data.total_pages || 1, 500);
             animePagesCache.set(url, { results, totalPages: total });
             setShows(results);

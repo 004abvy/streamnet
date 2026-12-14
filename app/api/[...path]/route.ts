@@ -410,38 +410,133 @@ export async function GET(
       return NextResponse.json(data);
     }
 
-    // 11. /api/anime
+    // 11. /api/anime (sourced directly from AniList so only real AniList anime appear)
     if (pathStr === 'anime') {
-      const page = searchParams.get('page') || '1';
-      const filter = searchParams.get('filter');
-      const genre = searchParams.get('genre');
+      const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+      const filter = searchParams.get('filter') || 'popular';
+      const genre = searchParams.get('genre') || '';
 
-      const params: Record<string, any> = {
-        with_genres: genre ? `16,${genre}` : 16,
-        with_original_language: 'ja',
-        page
+      const genreMap: Record<string, string> = {
+        '10759': 'Action',
+        '35': 'Comedy',
+        '10765': 'Fantasy',
+        '878': 'Sci-Fi',
+        '10749': 'Romance',
       };
+      const anilistGenre = genreMap[genre] || (genre && !/^\d+$/.test(genre) ? genre : '');
 
-      if (filter === '4k') {
-        params.sort_by = 'vote_average.desc';
-        params['vote_count.gte'] = 80;
-      } else if (filter === 'top_rated') {
-        params.sort_by = 'vote_average.desc';
-        params['vote_count.gte'] = 100;
+      let sort = ['POPULARITY_DESC'];
+      let status: string | undefined;
+      if (filter === '4k' || filter === 'top_rated') {
+        sort = ['SCORE_DESC'];
       } else if (filter === 'now_playing' || filter === 'on_the_air') {
-        params.sort_by = 'popularity.desc';
-        const sixtyDaysAgo = new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0];
-        params['air_date.gte'] = sixtyDaysAgo;
+        status = 'RELEASING';
+        sort = ['TRENDING_DESC', 'POPULARITY_DESC'];
       } else if (filter === 'upcoming') {
-        const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
-        params.sort_by = 'popularity.desc';
-        params['first_air_date.gte'] = tomorrow;
-      } else {
-        params.sort_by = 'popularity.desc';
+        status = 'NOT_YET_RELEASED';
+        sort = ['POPULARITY_DESC'];
       }
 
-      const data = await fetchFromTMDB('/discover/tv', params);
-      return cachedJsonResponse(data);
+      const anilistQuery = `
+        query ($page: Int, $perPage: Int, $sort: [MediaSort], $genre: String, $status: MediaStatus) {
+          Page(page: $page, perPage: $perPage) {
+            pageInfo {
+              total
+              lastPage
+            }
+            media(type: ANIME, isAdult: false, sort: $sort, genre: $genre, status: $status) {
+              id
+              title { english romaji native }
+              coverImage { extraLarge large }
+              bannerImage
+              averageScore
+              seasonYear
+              startDate { year month day }
+              format
+              isAdult
+            }
+          }
+        }
+      `;
+
+      const variables: Record<string, any> = {
+        page,
+        perPage: 20,
+        sort,
+      };
+      if (anilistGenre) variables.genre = anilistGenre;
+      if (status) variables.status = status;
+
+      const aniRes = await fetch('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: anilistQuery, variables }),
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!aniRes.ok) {
+        return NextResponse.json({ results: [], total_pages: 1, total_results: 0 });
+      }
+
+      const aniJson = await aniRes.json();
+      const pageData = aniJson?.data?.Page;
+      const mediaItems = pageData?.media || [];
+
+      const results = await Promise.all(
+        mediaItems.map(async (m: any) => {
+          const displayTitle = m?.title?.english || m?.title?.romaji || m?.title?.native || 'Anime';
+          const y = m?.startDate?.year || m?.seasonYear;
+          const mo = String(m?.startDate?.month || 1).padStart(2, '0');
+          const da = String(m?.startDate?.day || 1).padStart(2, '0');
+
+          let posterPath = m?.coverImage?.extraLarge || m?.coverImage?.large || null;
+          let backdropPath = m?.bannerImage || m?.coverImage?.extraLarge || null;
+
+          try {
+            const tmdbEndpoint = m?.format === 'MOVIE' ? '/search/movie' : '/search/tv';
+            const tmdbSearch = await fetchFromTMDB(tmdbEndpoint, {
+              query: displayTitle,
+              language: 'en-US',
+              include_adult: false,
+            });
+            const tmdbMatch = (tmdbSearch?.results || []).find(
+              (r: any) =>
+                r?.poster_path &&
+                (r?.original_language === 'ja' || (Array.isArray(r?.genre_ids) && r.genre_ids.includes(16)))
+            ) || (tmdbSearch?.results || []).find((r: any) => r?.poster_path);
+
+            if (tmdbMatch?.poster_path) {
+              posterPath = tmdbMatch.poster_path;
+            }
+            if (tmdbMatch?.backdrop_path) {
+              backdropPath = tmdbMatch.backdrop_path;
+            }
+          } catch {}
+
+          return {
+            id: m.id,
+            anilistId: m.id,
+            media_type: 'anime',
+            title: displayTitle,
+            name: displayTitle,
+            original_name: m?.title?.native || m?.title?.romaji || displayTitle,
+            poster_path: posterPath,
+            backdrop_path: backdropPath,
+            vote_average: m?.averageScore ? m.averageScore / 10 : 0,
+            first_air_date: y ? `${y}-${mo}-${da}` : '',
+            genre_ids: [16],
+            original_language: 'ja',
+            adult: Boolean(m?.isAdult),
+          };
+        })
+      );
+
+      return cachedJsonResponse({
+        page,
+        results,
+        total_pages: Math.min(pageData?.pageInfo?.lastPage || 1, 500),
+        total_results: pageData?.pageInfo?.total || results.length,
+      });
     }
 
     // 11.1 /api/donghua
